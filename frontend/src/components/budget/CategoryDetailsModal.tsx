@@ -69,7 +69,7 @@ function CategoryTransactions({ cat }: { cat: BudgetCategory }) {
       ) : items.length === 0 ? (
         <p className="text-sm text-muted py-2">No transactions this period.</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto rounded-lg bg-surface-2 divide-y divide-border/50">
+        <div className="-mx-3 max-h-64 overflow-y-auto rounded-lg bg-surface-2 divide-y divide-border/50">
           {items.map((t) => (
             <div key={t.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0">
@@ -138,7 +138,7 @@ export function CategoryDetailsModal({ open, onClose, cat, groupName, readonly, 
           )}
         </div>
 
-        <div className="rounded-lg bg-surface-2 px-3 py-2">
+        <div className="-mx-3 rounded-lg bg-surface-2 px-3 py-2">
           <BalanceBreakdown
             cat={cat}
             pendingUndos={pendingUndos}
