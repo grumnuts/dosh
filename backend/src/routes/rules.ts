@@ -12,8 +12,12 @@ const conditionSchema = z.object({
 })
 
 const actionSchema = z.object({
-  field: z.enum(['date', 'account', 'payee', 'description', 'category', 'amount']),
+  field: z.enum(['date', 'account', 'payee', 'description', 'category', 'amount', 'type']),
   value: z.string(),
+}).superRefine((action, ctx) => {
+  if (action.field === 'type' && action.value !== 'transfer') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid transaction type action' })
+  }
 })
 
 const ruleBodySchema = z.object({

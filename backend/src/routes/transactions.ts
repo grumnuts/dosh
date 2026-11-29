@@ -350,6 +350,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
             description: body.data.description ?? null,
             amount: body.data.amount,
             categoryId: body.data.categoryId ?? null,
+            type: 'transaction',
           },
           db,
         )
@@ -358,8 +359,8 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
     const catTickerRow = ruled.categoryId
       ? db.prepare('SELECT ticker FROM budget_categories WHERE id = ?').get(ruled.categoryId) as { ticker: string | null } | undefined
       : undefined
-    const ticker = catTickerRow?.ticker ?? body.data.investmentTicker ?? null
-    const quantity = body.data.investmentQuantity ?? null
+    const ticker = ruled.type === 'transfer' ? null : catTickerRow?.ticker ?? body.data.investmentTicker ?? null
+    const quantity = ruled.type === 'transfer' ? null : body.data.investmentQuantity ?? null
     const feeCents = body.data.investmentFeeCents ?? 0
     const tradeValueCents = ticker && quantity != null
       ? (body.data.investmentTradeValueCents ?? inferInvestmentTradeValueCents(ruled.amount, quantity, feeCents))
@@ -370,7 +371,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         `INSERT INTO transactions (date, account_id, payee, description, amount, category_id, type, ignore_rules,
                                    investment_ticker, investment_quantity, investment_trade_value_cents, investment_fee_cents,
                                    created_at, updated_at, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'transaction', ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         ruled.date,
@@ -378,12 +379,13 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         ruled.payee ?? null,
         ruled.description ?? null,
         ruled.amount,
-        splits ? null : (ruled.categoryId ?? null),
+        splits || ruled.type === 'transfer' ? null : (ruled.categoryId ?? null),
+        ruled.type,
         body.data.ignoreRules ? 1 : 0,
-        ticker,
-        quantity,
-        tradeValueCents,
-        ticker && quantity != null ? feeCents : 0,
+        ruled.type === 'transfer' ? null : ticker,
+        ruled.type === 'transfer' ? null : quantity,
+        ruled.type === 'transfer' ? null : tradeValueCents,
+        ruled.type === 'transfer' ? 0 : ticker && quantity != null ? feeCents : 0,
         now,
         now,
         request.user!.id,
@@ -490,6 +492,20 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       )
 
     const requestedType = body.data.type ?? (existing.type === 'transfer' ? 'transfer' : 'transaction')
+    const ignoreRules = body.data.ignoreRules ?? (existing.ignore_rules === 1)
+    const newSplits = body.data.splits
+    const ruleResult = existing.type !== 'transfer' && requestedType === 'transaction' &&
+      !categoryIsUnlisted && !(newSplits && newSplits.length > 0) && !ignoreRules
+      ? applyRules({
+          date: body.data.date,
+          accountId: body.data.accountId,
+          payee: body.data.payee ?? null,
+          description: body.data.description ?? null,
+          amount: body.data.amount,
+          categoryId: body.data.categoryId ?? null,
+          type: existing.type === 'sweep' ? 'sweep' : 'transaction',
+        }, db)
+      : null
 
     if (existing.type === 'transfer' && requestedType === 'transfer') {
       // Staying as a transfer — update date, payee, description, and amount on both legs.
@@ -538,7 +554,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         now,
         id,
       )
-    } else if (existing.type !== 'transfer' && requestedType === 'transfer') {
+    } else if (existing.type !== 'transfer' && (requestedType === 'transfer' || ruleResult?.type === 'transfer')) {
       // Converting regular → transfer: retype this transaction only, no automatic paired leg.
       // Preserve the original sign (debit stays negative, credit stays positive) regardless of
       // what the frontend sends — the frontend always sends a positive value for transfer type.
@@ -563,20 +579,9 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       const newSplits = body.data.splits
 
       // Apply rules — rules always win, same as on create (unless ignore_rules is set)
-      const ignoreRules = body.data.ignoreRules ?? (existing.ignore_rules === 1)
       let resolvedCategoryId: number | null = body.data.categoryId ?? null
-      if (!categoryIsUnlisted && !(newSplits && newSplits.length > 0) && !ignoreRules) {
-        resolvedCategoryId = applyRules(
-          {
-            date: body.data.date,
-            accountId: body.data.accountId,
-            payee: body.data.payee ?? null,
-            description: body.data.description ?? null,
-            amount: body.data.amount,
-            categoryId: body.data.categoryId ?? null,
-          },
-          db,
-        ).categoryId ?? null
+      if (ruleResult) {
+        resolvedCategoryId = ruleResult.categoryId
       }
 
       // Resolve ticker: category-level ticker takes priority

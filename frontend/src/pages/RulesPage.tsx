@@ -12,7 +12,7 @@ import { RuleModal } from '../components/rules/RuleModal'
 
 const FIELD_LABELS: Record<string, string> = {
   date: 'Date', account: 'Account', payee: 'Payee',
-  description: 'Description', category: 'Category', amount: 'Amount',
+  description: 'Description', category: 'Category', amount: 'Amount', type: 'Transaction Type',
 }
 
 const OP_LABELS: Record<string, string> = {
@@ -29,6 +29,7 @@ function useNameLookup(
     if (field === 'account') return accounts?.find((a) => String(a.id) === value)?.name ?? value
     if (field === 'category') return categories?.find((c) => String(c.id) === value)?.name ?? value
     if (field === 'amount') return `$${value}`
+    if (field === 'type' && value === 'transfer') return 'Transfer'
     return `"${value}"`
   }
 }

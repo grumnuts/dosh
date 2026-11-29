@@ -77,7 +77,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
 
     const insertStmt = db.prepare(
       `INSERT INTO transactions (date, account_id, payee, description, amount, category_id, type, created_at, updated_at, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 'transaction', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
 
     db.exec('BEGIN TRANSACTION')
@@ -91,6 +91,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
             description: row.description || null,
             amount: row.amount,
             categoryId: null,
+            type: 'transaction',
           },
           db,
         )
@@ -100,7 +101,8 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
           ruled.payee,
           ruled.description,
           ruled.amount,
-          ruled.categoryId,
+          ruled.type === 'transfer' ? null : ruled.categoryId,
+          ruled.type,
           now,
           now,
           request.user!.id,

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 export type ConditionField = 'date' | 'account' | 'payee' | 'description' | 'category' | 'amount'
-export type ActionField = 'date' | 'account' | 'payee' | 'description' | 'category' | 'amount'
+export type ActionField = 'date' | 'account' | 'payee' | 'description' | 'category' | 'amount' | 'type'
 export type Operator = 'is' | 'is_not' | 'contains' | 'starts_with' | 'ends_with'
 export type ConditionLogic = 'AND' | 'OR'
 
@@ -31,6 +31,7 @@ export interface TransactionInput {
   description: string | null
   amount: number // integer cents
   categoryId: number | null
+  type: 'transaction' | 'transfer' | 'sweep'
 }
 
 function getFieldValue(field: ConditionField, tx: TransactionInput): string {
@@ -119,14 +120,22 @@ function applyActions(actions: RuleAction[], tx: TransactionInput): TransactionI
         }
         break
       }
+      case 'type':
+        if (tx.type === 'transaction' && action.value === 'transfer') result.type = 'transfer'
+        break
     }
   }
+  if (result.type === 'transfer') result.categoryId = null
   return result
 }
 
 export function loadEnabledRules(db: DatabaseSync): LoadedRule[] {
   const ruleRows = db
-    .prepare(`SELECT id, name, condition_logic FROM rules WHERE is_enabled = 1 ORDER BY sort_order, id`)
+    .prepare(
+      `SELECT r.id, r.name, r.condition_logic FROM rules r
+       LEFT JOIN rule_groups g ON g.id = r.group_id
+       WHERE r.is_enabled = 1 ORDER BY g.sort_order, g.id, r.sort_order, r.id`,
+    )
     .all() as Array<{ id: number; name: string; condition_logic: string }>
 
   if (ruleRows.length === 0) return []
@@ -228,7 +237,11 @@ export function runRulesOnAllTransactions(db: DatabaseSync, rules?: LoadedRule[]
   const now = new Date().toISOString()
   const updateStmt = db.prepare(
     `UPDATE transactions
-     SET date = ?, account_id = ?, payee = ?, description = ?, amount = ?, category_id = ?, updated_at = ?
+     SET date = ?, account_id = ?, payee = ?, description = ?, amount = ?, category_id = ?, type = ?,
+       investment_ticker = CASE WHEN ? = 'transfer' THEN NULL ELSE investment_ticker END,
+       investment_quantity = CASE WHEN ? = 'transfer' THEN NULL ELSE investment_quantity END,
+       investment_trade_value_cents = CASE WHEN ? = 'transfer' THEN NULL ELSE investment_trade_value_cents END,
+       investment_fee_cents = CASE WHEN ? = 'transfer' THEN 0 ELSE investment_fee_cents END, updated_at = ?
      WHERE id = ?`,
   )
 
@@ -244,6 +257,7 @@ export function runRulesOnAllTransactions(db: DatabaseSync, rules?: LoadedRule[]
         description: tx.description,
         amount: tx.amount,
         categoryId: tx.category_id,
+        type: 'transaction',
       }
 
       let result = { ...input }
@@ -259,7 +273,8 @@ export function runRulesOnAllTransactions(db: DatabaseSync, rules?: LoadedRule[]
         result.payee !== input.payee ||
         result.description !== input.description ||
         result.amount !== input.amount ||
-        result.categoryId !== input.categoryId
+        result.categoryId !== input.categoryId ||
+        result.type !== input.type
 
       if (changed) {
         updateStmt.run(
@@ -269,9 +284,17 @@ export function runRulesOnAllTransactions(db: DatabaseSync, rules?: LoadedRule[]
           result.description,
           result.amount,
           result.categoryId,
+          result.type,
+          result.type,
+          result.type,
+          result.type,
+          result.type,
           now,
           tx.id,
         )
+        if (result.type === 'transfer') {
+          db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(tx.id)
+        }
         updatedCount++
       }
     }
