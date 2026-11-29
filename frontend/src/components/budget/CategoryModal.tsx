@@ -36,8 +36,8 @@ interface CategoryProp {
 interface Props {
   open: boolean
   onClose: () => void
-  /** Called after a successful save, once the editor has closed */
-  onSaved?: () => void
+  /** Called instead of onClose after the category is deleted */
+  onDeleted?: () => void
   groupId: number
   groupName: string
   weekStart?: string
@@ -64,7 +64,7 @@ function getPeriodStart(weekStart: string, period: string): string {
   }
 }
 
-export function CategoryModal({ open, onClose, onSaved, groupId, groupName, weekStart = '', isIncomeGroup, isAccountLinkedCategory, linkedAccountType, isInvestmentGroup, category }: Props) {
+export function CategoryModal({ open, onClose, onDeleted, groupId, groupName, weekStart = '', isIncomeGroup, isAccountLinkedCategory, linkedAccountType, isInvestmentGroup, category }: Props) {
   const qc = useQueryClient()
   const isEdit = !!category
   const [selectedGroupId, setSelectedGroupId] = useState(groupId)
@@ -129,7 +129,6 @@ export function CategoryModal({ open, onClose, onSaved, groupId, groupName, week
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['budget'] })
       onClose()
-      onSaved?.()
     },
   })
 
@@ -137,7 +136,8 @@ export function CategoryModal({ open, onClose, onSaved, groupId, groupName, week
     mutationFn: () => budgetApi.deleteCategory(category!.id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['budget'] })
-      onClose()
+      if (onDeleted) onDeleted()
+      else onClose()
     },
   })
 

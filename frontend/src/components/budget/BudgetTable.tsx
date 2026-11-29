@@ -252,8 +252,8 @@ function CategoryRow({
 
       <CategoryModal
         open={editOpen}
-        onClose={() => setEditOpen(false)}
-        onSaved={() => setDetailsOpen(true)}
+        onClose={() => { setEditOpen(false); setDetailsOpen(true) }}
+        onDeleted={() => setEditOpen(false)}
         groupId={groupId}
         groupName={groupName}
         weekStart={weekStart}
