@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Enhancements
+- Budget: the category details view now lists the transactions counted towards that category for its current period (e.g. this week for weekly categories, this month for monthly). Split transactions show only the portion allocated to the category.
+
 ---
 
 ## v1.17.0 — 2026-11-29
