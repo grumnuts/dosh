@@ -7,11 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { Input, Select, Textarea } from '../ui/Input'
-import { budgetApi, BudgetCategory, CategoryInput } from '../../api/budget'
-import { CoverModal } from './CoverModal'
-import { SweepModal } from './SweepModal'
-import { RollForwardModal } from './RollForwardModal'
-import { Account } from '../../api/accounts'
+import { budgetApi, CategoryInput } from '../../api/budget'
 
 const schema = z.object({
   name: z.string().min(1, 'Required'),
@@ -40,6 +36,8 @@ interface CategoryProp {
 interface Props {
   open: boolean
   onClose: () => void
+  /** Called instead of onClose after the category is deleted */
+  onDeleted?: () => void
   groupId: number
   groupName: string
   weekStart?: string
@@ -48,8 +46,6 @@ interface Props {
   linkedAccountType?: 'debt' | 'savings'
   isInvestmentGroup?: boolean
   category?: CategoryProp | null
-  fullCategory?: BudgetCategory
-  transactionalAccounts?: Account[]
 }
 
 function getPeriodStart(weekStart: string, period: string): string {
@@ -68,7 +64,7 @@ function getPeriodStart(weekStart: string, period: string): string {
   }
 }
 
-export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '', isIncomeGroup, isAccountLinkedCategory, linkedAccountType, isInvestmentGroup, category, fullCategory, transactionalAccounts }: Props) {
+export function CategoryModal({ open, onClose, onDeleted, groupId, groupName, weekStart = '', isIncomeGroup, isAccountLinkedCategory, linkedAccountType, isInvestmentGroup, category }: Props) {
   const qc = useQueryClient()
   const isEdit = !!category
   const [selectedGroupId, setSelectedGroupId] = useState(groupId)
@@ -100,21 +96,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
   const [catchUp, setCatchUp] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [confirmUndoRoll, setConfirmUndoRoll] = useState(false)
-  const [coverOpen, setCoverOpen] = useState(false)
-  const [sweepOpen, setSweepOpen] = useState(false)
-  const [rollForwardOpen, setRollForwardOpen] = useState(false)
-
-  const undoRollover = useMutation({
-    mutationFn: () => budgetApi.undoRollover(fullCategory!.rolloverIdOut!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['budget'] }); onClose() },
-  })
-
-  const showCoverButton = isEdit && category?.isOverspent && !!fullCategory && !!transactionalAccounts?.length
-  const showSweepButton = isEdit && !category?.isOverspent && !!fullCategory && (fullCategory.balance > 0) && !!transactionalAccounts?.length
-  const isRolledOut = fullCategory?.rolloverIdOut !== null && fullCategory?.rolloverIdOut !== undefined
-  const showRollForwardButton = isEdit && !!fullCategory && fullCategory.balance !== 0 && !isRolledOut && !isIncomeGroup && !isAccountLinkedCategory && !isInvestmentGroup
-  const showUndoRollButton = isEdit && isRolledOut && !isIncomeGroup && !isAccountLinkedCategory && !isInvestmentGroup
+  const showGroupSelect = isEdit && !isAccountLinkedCategory && !isInvestmentGroup && moveableGroups.length > 1
 
   useEffect(() => {
     if (open) {
@@ -154,7 +136,8 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
     mutationFn: () => budgetApi.deleteCategory(category!.id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['budget'] })
-      onClose()
+      if (onDeleted) onDeleted()
+      else onClose()
     },
   })
 
@@ -177,7 +160,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
   return (
     <Modal open={open} onClose={onClose} title={isEdit ? 'Edit Category' : (isInvestmentGroup ? 'Add Investment' : 'Add Category')}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <p className="text-xs text-muted">Group: {groupName}</p>
+        {!showGroupSelect && <p className="text-xs text-muted">Group: {groupName}</p>}
 
         {isAccountLinkedCategory ? (
           <div>
@@ -193,7 +176,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
           <Input label="Name" {...register('name')} error={errors.name?.message} />
         )}
 
-        {isEdit && !isAccountLinkedCategory && !isInvestmentGroup && moveableGroups.length > 1 && (
+        {showGroupSelect && (
           <Select
             label="Group"
             value={selectedGroupId}
@@ -281,42 +264,6 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
         )}
 
         <div className="flex flex-col gap-3 pt-2">
-          {(showCoverButton || showSweepButton || showRollForwardButton || showUndoRollButton) && (
-            <div className="flex justify-center gap-2 sm:hidden">
-              {showCoverButton && (
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setCoverOpen(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-danger"><path d="M12 2v11" /><path d="M12 22l-6-9h12z" fill="currentColor" /><path d="M5 22h14" /></svg>
-                  Cover
-                </Button>
-              )}
-              {showSweepButton && (
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setSweepOpen(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-accent"><path d="M5 2h14" /><path d="M12 2l-6 9h12z" fill="currentColor" /><path d="M12 11v11" /></svg>
-                  Sweep
-                </Button>
-              )}
-              {showRollForwardButton && (
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setRollForwardOpen(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-blue-400"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
-                  Roll Forward
-                </Button>
-              )}
-              {showUndoRollButton && (
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setConfirmUndoRoll(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-orange-400"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
-                  Undo Roll
-                </Button>
-              )}
-            </div>
-          )}
-          <ConfirmModal
-            open={confirmUndoRoll}
-            onClose={() => setConfirmUndoRoll(false)}
-            onConfirm={() => { undoRollover.mutate(); setConfirmUndoRoll(false) }}
-            title="Undo Roll Forward"
-            message="Are you sure you want to undo the rolled-forward balance?"
-            loading={undoRollover.isPending}
-          />
           <div className="flex items-center gap-3 pt-2">
             {isEdit && !isAccountLinkedCategory && (
               <Button type="button" variant="danger" onClick={() => setConfirmDelete(true)}>
@@ -333,39 +280,6 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
             </div>
           </div>
         </div>
-        {showCoverButton && fullCategory && transactionalAccounts && (
-          <CoverModal
-            open={coverOpen}
-            onClose={() => setCoverOpen(false)}
-            onSuccess={onClose}
-            category={fullCategory}
-            weekStart={weekStart}
-            transactionalAccounts={transactionalAccounts}
-            sourceCategories={[]}
-            categoryGroups={[]}
-          />
-        )}
-        {showSweepButton && fullCategory && transactionalAccounts && (
-          <SweepModal
-            open={sweepOpen}
-            onClose={() => setSweepOpen(false)}
-            onSuccess={onClose}
-            category={fullCategory}
-            weekStart={weekStart}
-            transactionalAccounts={transactionalAccounts}
-            destinationCategories={[]}
-            categoryGroups={[]}
-          />
-        )}
-        {showRollForwardButton && fullCategory && (
-          <RollForwardModal
-            open={rollForwardOpen}
-            onClose={() => setRollForwardOpen(false)}
-            onSuccess={onClose}
-            category={fullCategory}
-            weekStart={weekStart}
-          />
-        )}
         <ConfirmModal
           open={confirmDelete}
           onClose={() => setConfirmDelete(false)}

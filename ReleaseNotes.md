@@ -5,9 +5,16 @@
 ### Enhancements
 - Budget: "Hidden category" is renamed **Archive category**. The row badge now reads *Archived*, and the Budget page toggle is **Show archived**. Behaviour is unchanged.
 - Budget: in the category editor, Catch Up now sits below Archive category so Notes is directly under the amount and period.
+- Budget: the text tags on category rows (covered, covering…, swept to…, swept, rolled forward, rollover) are replaced by small icons. The icon shows which way the money moved (in, out, rolled in, rolled forward) and the colour shows what kind of money it was: green for excess money, red for overspending. Hover an icon for details. The duplicate "swept to X" + "swept" tags are gone.
+- Budget: action buttons use the same icons as the status icons, coloured by the state they act on: Cover in red (overspent), Sweep in green (money left over) and Roll Forward in blue. Roll Forward is always the rightmost button.
+- Budget: hover over a category's balance (desktop) to see the full calculation. Each cover, sweep and rollover is listed by name, e.g. *Covering Finn School*, *Rolled in from wk of 15 Nov*.
+- Budget: tapping a category now opens a **details** view instead of the editor. It shows the group, period, notes (if any), archived status and the full balance breakdown, with **Edit** to open the editor. Cover, Sweep and Roll Forward buttons are there on mobile; on mobile, Cover can now use other categories as a source too.
+- Budget: undo is done from the details view's breakdown instead of the row's Undo Roll button and the × on tags. Click **×** to mark a cover, sweep or rollover for undo; it's struck through, the balance shows the result, and a **Save** button applies it (closing discards it). Covers and sweeps to or from savings accounts can now be undone too, which deletes both transactions from the ledger.
 
 ### Bug Fixes
 - Notes fields (category and account editors) were stuck at one line high and scrolled instead of wrapping. They now show three lines and can be resized taller.
+- Budget API: `rolledOut` was reported as 0 when overspending was rolled forward. It now holds the signed amount, so the balance breakdown adds up.
+- Annual categories now reset in Week 1 of the new year instead of Week 2. The annual period now begins on the week the budget page labels Week 1, for both Sunday- and Monday-start weeks.
 
 ---
 
