@@ -11,8 +11,7 @@ import { budgetApi, BudgetCategory, CategoryInput } from '../../api/budget'
 import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
-import { BalanceBreakdown } from './BalanceBreakdown'
-import { formatMoney } from '../ui/AmountDisplay'
+import { BalanceBreakdown, UndoTarget } from './BalanceBreakdown'
 import { Account } from '../../api/accounts'
 
 const schema = z.object({
@@ -102,26 +101,31 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
   const [catchUp, setCatchUp] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [confirmUndoRoll, setConfirmUndoRoll] = useState(false)
+  const [undoTarget, setUndoTarget] = useState<UndoTarget | null>(null)
   const [coverOpen, setCoverOpen] = useState(false)
   const [sweepOpen, setSweepOpen] = useState(false)
   const [rollForwardOpen, setRollForwardOpen] = useState(false)
-  const [breakdownOpen, setBreakdownOpen] = useState(false)
 
-  const undoRollover = useMutation({
-    mutationFn: () => budgetApi.undoRollover(fullCategory!.rolloverIdOut!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['budget'] }); onClose() },
+  const undoAdjustment = useMutation({
+    mutationFn: (target: UndoTarget) =>
+      target.type === 'cover' ? budgetApi.undoCover(target.id)
+        : target.type === 'sweep' ? budgetApi.undoSweep(target.id)
+          : budgetApi.undoRollover(target.id),
+    onSuccess: () => {
+      setUndoTarget(null)
+      qc.invalidateQueries({ queryKey: ['budget'] })
+      qc.invalidateQueries({ queryKey: ['transactions'] })
+      qc.invalidateQueries({ queryKey: ['reports'] })
+    },
   })
 
   const showCoverButton = isEdit && category?.isOverspent && !!fullCategory && !!transactionalAccounts?.length
   const showSweepButton = isEdit && !category?.isOverspent && !!fullCategory && (fullCategory.balance > 0) && !!transactionalAccounts?.length
   const isRolledOut = fullCategory?.rolloverIdOut !== null && fullCategory?.rolloverIdOut !== undefined
   const showRollForwardButton = isEdit && !!fullCategory && fullCategory.balance !== 0 && !isRolledOut && !isIncomeGroup && !isAccountLinkedCategory && !isInvestmentGroup
-  const showUndoRollButton = isEdit && isRolledOut && !isIncomeGroup && !isAccountLinkedCategory && !isInvestmentGroup
 
   useEffect(() => {
     if (open) {
-      setBreakdownOpen(false)
       setSelectedGroupId(groupId)
       if (category) {
         setCatchUp(category.catchUp)
@@ -184,25 +188,8 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
         <p className="text-xs text-muted">Group: {groupName}</p>
 
         {isEdit && fullCategory && (
-          <div className="sm:hidden rounded-lg bg-surface-2 px-3 py-2">
-            <button
-              type="button"
-              onClick={() => setBreakdownOpen((v) => !v)}
-              className="flex w-full items-center justify-between text-sm"
-            >
-              <span className="text-muted">Balance</span>
-              <span className="flex items-center gap-2">
-                <span className={`font-mono tabular-nums ${fullCategory.balance < 0 ? 'text-danger font-semibold' : 'text-primary'}`}>
-                  {formatMoney(fullCategory.balance)}
-                </span>
-                <span className="text-xs text-muted">{breakdownOpen ? '▴' : '▾'}</span>
-              </span>
-            </button>
-            {breakdownOpen && (
-              <div className="mt-2 border-t border-border pt-2">
-                <BalanceBreakdown cat={fullCategory} />
-              </div>
-            )}
+          <div className="rounded-lg bg-surface-2 px-3 py-2">
+            <BalanceBreakdown cat={fullCategory} onUndo={setUndoTarget} />
           </div>
         )}
 
@@ -309,7 +296,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
         )}
 
         <div className="flex flex-col gap-3 pt-2">
-          {(showCoverButton || showSweepButton || showRollForwardButton || showUndoRollButton) && (
+          {(showCoverButton || showSweepButton || showRollForwardButton) && (
             <div className="flex justify-center gap-2 sm:hidden">
               {showCoverButton && (
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setCoverOpen(true)}>
@@ -329,21 +316,17 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
                   Roll Forward
                 </Button>
               )}
-              {showUndoRollButton && (
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setConfirmUndoRoll(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-orange-400"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
-                  Undo Roll
-                </Button>
-              )}
             </div>
           )}
           <ConfirmModal
-            open={confirmUndoRoll}
-            onClose={() => setConfirmUndoRoll(false)}
-            onConfirm={() => { undoRollover.mutate(); setConfirmUndoRoll(false) }}
-            title="Undo Roll Forward"
-            message="Are you sure you want to undo the rolled-forward balance?"
-            loading={undoRollover.isPending}
+            open={undoTarget !== null}
+            onClose={() => setUndoTarget(null)}
+            onConfirm={() => { if (undoTarget) undoAdjustment.mutate(undoTarget) }}
+            title={undoTarget?.type === 'cover' ? 'Undo Category Cover' : undoTarget?.type === 'sweep' ? 'Undo Category Sweep' : 'Undo Roll Forward'}
+            message={undoTarget?.type === 'rollover'
+              ? 'Are you sure you want to undo the rolled-forward balance?'
+              : 'Both categories\' balances will be restored.'}
+            loading={undoAdjustment.isPending}
           />
           <div className="flex items-center gap-3 pt-2">
             {isEdit && !isAccountLinkedCategory && (

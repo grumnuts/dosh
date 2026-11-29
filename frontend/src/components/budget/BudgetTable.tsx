@@ -28,7 +28,7 @@ import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
 import { CategoryModal } from './CategoryModal'
-import { BalanceHover, formatSignedMoney, formatWeekOf } from './BalanceBreakdown'
+import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon } from './BalanceBreakdown'
 import { GroupModal } from './GroupModal'
 import { ConfirmModal } from '../ui/ConfirmModal'
 
@@ -55,35 +55,6 @@ const PERIOD_COLOURS: Record<string, string> = {
 
 // ─── Action icons ────────────────────────────────────────────────────────────
 
-
-function CoverIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2v11" />
-      <path d="M12 22l-6-9h12z" fill="currentColor" />
-      <path d="M5 22h14" />
-    </svg>
-  )
-}
-
-function SweepIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 2h14" />
-      <path d="M12 2l-6 9h12z" fill="currentColor" />
-      <path d="M12 11v11" />
-    </svg>
-  )
-}
-
-function RollForwardIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="23 4 23 10 17 10" />
-      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-    </svg>
-  )
-}
 
 function UndoRollIcon() {
   return (
@@ -161,39 +132,13 @@ function CategoryRow({
   const [sweepOpen, setSweepOpen] = useState(false)
   const [rollForwardOpen, setRollForwardOpen] = useState(false)
   const [undoRolloverOpen, setUndoRolloverOpen] = useState(false)
-  const [undoCoverId, setUndoCoverId] = useState<number | null>(null)
-  const [undoSweepId, setUndoSweepId] = useState<number | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const transactionalAccounts = accounts
-  const isCovered = cat.covers > 0 && !cat.isOverspent
-  const isSwept = cat.sweeps > 0 && !cat.isOverspent
   const isRolledOut = cat.rolloverIdOut !== null
-  const isRolledIn = cat.rolledIn !== 0
-  const rolledInSource = cat.rolledInFrom.length === 1 ? ` from ${formatWeekOf(cat.rolledInFrom[0].sourceWeekStart)}` : ''
 
   const undoRollover = useMutation({
     mutationFn: () => budgetApi.undoRollover(cat.rolloverIdOut!),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['budget'] }),
-  })
-
-  const undoCover = useMutation({
-    mutationFn: (transactionId: number) => budgetApi.undoCover(transactionId),
-    onSuccess: () => {
-      setUndoCoverId(null)
-      qc.invalidateQueries({ queryKey: ['budget'] })
-      qc.invalidateQueries({ queryKey: ['transactions'] })
-      qc.invalidateQueries({ queryKey: ['reports'] })
-    },
-  })
-
-  const undoSweep = useMutation({
-    mutationFn: (transactionId: number) => budgetApi.undoSweep(transactionId),
-    onSuccess: () => {
-      setUndoSweepId(null)
-      qc.invalidateQueries({ queryKey: ['budget'] })
-      qc.invalidateQueries({ queryKey: ['transactions'] })
-      qc.invalidateQueries({ queryKey: ['reports'] })
-    },
   })
 
   return (
@@ -216,54 +161,7 @@ function CategoryRow({
             {cat.isUnlisted && (
               <span className="px-1.5 py-0.5 rounded bg-surface-3 text-xs text-muted uppercase tracking-wide">Hidden</span>
             )}
-            {isCovered && (
-              <span className="text-xs text-accent-dim">covered</span>
-            )}
-            {cat.coveringCategories.map((cover) => (
-              <span key={cover.transactionId} className="hidden sm:inline-flex items-center gap-1 text-xs text-transfer">
-                covering {cover.name}
-                {!isReadonly && (
-                  <button
-                    type="button"
-                    title={`Undo cover from ${cover.name}`}
-                    onClick={(e) => { e.stopPropagation(); setUndoCoverId(cover.transactionId) }}
-                    className="hover:text-danger transition-colors"
-                  >
-                    ×
-                  </button>
-                )}
-              </span>
-            ))}
-            {cat.sweepingCategories.map((sweep) => (
-              <span key={sweep.transactionId} className="hidden sm:inline-flex items-center gap-1 text-xs text-transfer">
-                swept to {sweep.name}
-                {!isReadonly && (
-                  <button
-                    type="button"
-                    title={`Undo sweep to ${sweep.name}`}
-                    onClick={(e) => { e.stopPropagation(); setUndoSweepId(sweep.transactionId) }}
-                    className="hover:text-danger transition-colors"
-                  >
-                    ×
-                  </button>
-                )}
-              </span>
-            ))}
-            {isSwept && (
-              <span className="text-xs text-transfer">swept</span>
-            )}
-            {isRolledOut && (
-              <span className="text-xs text-muted">
-                <span className="sm:hidden">rolled forward</span>
-                <span className="hidden sm:inline">{formatSignedMoney(cat.rolledOut)} rolled forward</span>
-              </span>
-            )}
-            {isRolledIn && (
-              <span className={`text-xs ${cat.rolledIn > 0 ? 'text-accent-dim' : 'text-danger'}`}>
-                <span className="sm:hidden">{cat.rolledIn > 0 ? '+' : '-'}rollover</span>
-                <span className="hidden sm:inline">{formatSignedMoney(cat.rolledIn)} rolled in{rolledInSource}</span>
-              </span>
-            )}
+            <AdjustmentBadges cat={cat} />
           </div>
         </td>
         <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm text-secondary tabular-nums hidden md:table-cell">
@@ -372,22 +270,6 @@ function CategoryRow({
         title="Undo Roll Forward"
         message="Are you sure you want to undo the rolled-forward balance?"
         loading={undoRollover.isPending}
-      />
-      <ConfirmModal
-        open={undoCoverId !== null}
-        onClose={() => setUndoCoverId(null)}
-        onConfirm={() => { if (undoCoverId !== null) undoCover.mutate(undoCoverId) }}
-        title="Undo Category Cover"
-        message="Undo this category cover? The source balance and covered category balance will be restored."
-        loading={undoCover.isPending}
-      />
-      <ConfirmModal
-        open={undoSweepId !== null}
-        onClose={() => setUndoSweepId(null)}
-        onConfirm={() => { if (undoSweepId !== null) undoSweep.mutate(undoSweepId) }}
-        title="Undo Category Sweep"
-        message="Undo this category sweep? The source and destination balances will be restored."
-        loading={undoSweep.isPending}
       />
 
       <CategoryModal

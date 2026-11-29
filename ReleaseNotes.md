@@ -3,8 +3,9 @@
 ## Unreleased
 
 ### Enhancements
-- Budget: rollover tags now show the amount in both directions, e.g. **-$258.19 rolled in from wk of 15 Nov** (red) or **+$63.18 rolled forward**. Before, negative roll-ins had no tag.
-- Budget: hover over a category's balance (desktop) or tap **Balance** in the category editor (mobile) to see the full calculation: budgeted, spent, covers, sweeps and rollovers.
+- Budget: the text tags on category rows (covered, covering…, swept to…, swept, rolled forward, rollover) are replaced by small icons. Green means money came in, grey means money moved out, and red means overspending was carried in. Hover an icon for details. They take far less room, and the duplicate "swept to X" + "swept" tags are gone.
+- Budget: hover over a category's balance (desktop) to see the full calculation. Each cover, sweep and rollover is listed by name, e.g. *Covering Finn School*, *Rolled in from wk of 15 Nov*.
+- Budget: the category editor shows the same breakdown at every screen size, with **×** to undo category covers, category sweeps and roll forwards. Undo has moved there from the row tags.
 
 ### Bug Fixes
 - Budget API: `rolledOut` was reported as 0 when overspending was rolled forward. It now holds the signed amount, so the balance breakdown adds up.
