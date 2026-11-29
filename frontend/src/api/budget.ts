@@ -13,7 +13,7 @@ export interface BudgetCategory {
   sweeps: number
   sweepIns: number
   rolledIn: number
-  rolledInFrom: Array<{ amount: number; sourceWeekStart: string }>
+  rolledInFrom: Array<{ id: number; amount: number; sourceWeekStart: string }>
   rolledOut: number
   rolloverIdOut: number | null
   balance: number

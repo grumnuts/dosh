@@ -155,6 +155,7 @@ function breakdownLines(cat: BreakdownCategory): BreakdownLine[] {
       key: `in-${r.sourceWeekStart}`,
       label: `Rolled in from ${formatWeekOf(r.sourceWeekStart)}`,
       cents: r.amount,
+      undo: { type: 'rollover' as const, id: r.id },
     })),
     {
       key: 'out',

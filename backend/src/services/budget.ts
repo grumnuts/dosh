@@ -135,7 +135,7 @@ interface BudgetCategory {
   sweeps: number
   sweepIns: number
   rolledIn: number
-  rolledInFrom: Array<{ amount: number; sourceWeekStart: string }>
+  rolledInFrom: Array<{ id: number; amount: number; sourceWeekStart: string }>
   rolledOut: number
   rolloverIdOut: number | null
   balance: number
@@ -451,23 +451,23 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
 
   // --- Batch: fetch rollovers (balance rolled forward from/to this period) ---
   const rolledInMap = new Map<number, number>()
-  const rolledInFromMap = new Map<number, Array<{ amount: number; sourceWeekStart: string }>>()
+  const rolledInFromMap = new Map<number, Array<{ id: number; amount: number; sourceWeekStart: string }>>()
   const rolledOutMap = new Map<number, number>()
   const rolloverIdOutMap = new Map<number, number>()
   for (const { start, end, ids } of spentByPeriodKey.values()) {
     const ph = ids.map(() => '?').join(',')
     const inRows = db
       .prepare(
-        `SELECT category_id, amount, source_week_start
+        `SELECT id, category_id, amount, source_week_start
          FROM budget_rollovers
          WHERE category_id IN (${ph}) AND dest_period_start >= ? AND dest_period_start <= ?
          ORDER BY source_week_start`,
       )
-      .all(...ids, start, end) as Array<{ category_id: number; amount: number; source_week_start: string }>
+      .all(...ids, start, end) as Array<{ id: number; category_id: number; amount: number; source_week_start: string }>
     for (const r of inRows) {
       rolledInMap.set(r.category_id, (rolledInMap.get(r.category_id) ?? 0) + r.amount)
       if (!rolledInFromMap.has(r.category_id)) rolledInFromMap.set(r.category_id, [])
-      rolledInFromMap.get(r.category_id)!.push({ amount: r.amount, sourceWeekStart: r.source_week_start })
+      rolledInFromMap.get(r.category_id)!.push({ id: r.id, amount: r.amount, sourceWeekStart: r.source_week_start })
     }
 
     const outRows = db
