@@ -1,7 +1,7 @@
 import { api } from './client'
 
 export type ConditionField = 'date' | 'account' | 'payee' | 'description' | 'category' | 'amount'
-export type ActionField = 'date' | 'account' | 'payee' | 'description' | 'category' | 'amount'
+export type ActionField = 'date' | 'account' | 'payee' | 'description' | 'category' | 'amount' | 'type'
 export type Operator = 'is' | 'is_not' | 'contains' | 'starts_with' | 'ends_with'
 export type ConditionLogic = 'AND' | 'OR'
 

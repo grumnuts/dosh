@@ -37,6 +37,7 @@ const CONDITION_FIELDS: { value: ConditionField; label: string }[] = [
 
 const ACTION_FIELDS: { value: ActionField; label: string }[] = [
   { value: 'category', label: 'Category' },
+  { value: 'type', label: 'Transaction Type' },
   { value: 'payee', label: 'Payee' },
   { value: 'description', label: 'Description' },
   { value: 'account', label: 'Account' },
@@ -297,6 +298,14 @@ function ActionValueInput({
   budgetGroups: Array<{ id: number; name: string }>
   payees: Payee[]
 }) {
+  if (field === 'type') {
+    return (
+      <select className="input-base text-sm flex-1" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Select type…</option>
+        <option value="transfer">Transfer</option>
+      </select>
+    )
+  }
   if (field === 'payee') {
     return <PayeeCombobox value={value} onChange={onChange} payees={payees} />
   }
