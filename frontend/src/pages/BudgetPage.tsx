@@ -19,9 +19,10 @@ export function BudgetPage() {
   const { isReadonly } = useAuth()
   const [fabOpen, setFabOpen] = useState(false)
   const [addGroupOpen, setAddGroupOpen] = useState(false)
+  const [addIncomeGroupOpen, setAddIncomeGroupOpen] = useState(false)
   const [groupPickerOpen, setGroupPickerOpen] = useState(false)
   const [showHidden, setShowHidden] = useLocalStorageBool('dosh:budget-show-hidden-categories', false)
-  const [addCatState, setAddCatState] = useState<{ groupId: number; groupName: string } | null>(null)
+  const [addCatState, setAddCatState] = useState<{ groupId: number; groupName: string; isIncome: boolean } | null>(null)
 
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get })
   const weekStartsOn: 0 | 1 = settings?.week_start_day === '1' ? 1 : 0
@@ -91,6 +92,7 @@ export function BudgetPage() {
   )
 
   const expenseGroups = budgetData?.groups ?? []
+  const incomeGroups = budgetData?.incomeGroups ?? []
   const swipe = useSwipe(handleNext, handlePrev)
 
   return (
@@ -106,6 +108,7 @@ export function BudgetPage() {
         <div className={`fixed bottom-40 right-4 z-40 flex flex-col items-end gap-3 ${fabOpen ? '' : 'pointer-events-none'}`}>
           {[
             { label: 'Add Group', action: () => { setFabOpen(false); setAddGroupOpen(true) }, path: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
+            { label: 'Add Income Group', action: () => { setFabOpen(false); setAddIncomeGroupOpen(true) }, path: 'M12 19V5m-7 7l7-7 7 7' },
             { label: 'Add Category', action: () => { setFabOpen(false); setGroupPickerOpen(true) }, path: 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a2 2 0 012-2z' },
           ].map(({ label, action, path }, i, arr) => (
             <button
@@ -140,11 +143,22 @@ export function BudgetPage() {
       {/* Group picker */}
       <Modal open={groupPickerOpen} onClose={() => setGroupPickerOpen(false)} title="Select Group">
         <div className="space-y-1 py-1">
+          {expenseGroups.length > 0 && <p className="px-3 pt-2 text-xs font-medium uppercase text-muted">Spending</p>}
           {expenseGroups.map((g) => (
             <button
               key={g.id}
               className="w-full text-left px-3 py-3 rounded-lg text-sm text-primary hover:bg-surface-2 transition-colors"
-              onClick={() => { setGroupPickerOpen(false); setAddCatState({ groupId: g.id, groupName: g.name }) }}
+              onClick={() => { setGroupPickerOpen(false); setAddCatState({ groupId: g.id, groupName: g.name, isIncome: false }) }}
+            >
+              {g.name}
+            </button>
+          ))}
+          {incomeGroups.length > 0 && <p className="px-3 pt-3 text-xs font-medium uppercase text-muted">Income</p>}
+          {incomeGroups.map((g) => (
+            <button
+              key={g.id}
+              className="w-full text-left px-3 py-3 rounded-lg text-sm text-primary hover:bg-surface-2 transition-colors"
+              onClick={() => { setGroupPickerOpen(false); setAddCatState({ groupId: g.id, groupName: g.name, isIncome: true }) }}
             >
               {g.name}
             </button>
@@ -154,6 +168,7 @@ export function BudgetPage() {
 
       {/* Modals */}
       <GroupModal open={addGroupOpen} onClose={() => setAddGroupOpen(false)} />
+      <GroupModal open={addIncomeGroupOpen} onClose={() => setAddIncomeGroupOpen(false)} isIncome />
       {addCatState && (
         <CategoryModal
           open={!!addCatState}
@@ -161,6 +176,7 @@ export function BudgetPage() {
           groupId={addCatState.groupId}
           groupName={addCatState.groupName}
           weekStart={weekStart}
+          isIncomeGroup={addCatState.isIncome}
         />
       )}
 
