@@ -43,6 +43,7 @@ export interface RuleInput {
   isEnabled: boolean
   conditions: Array<{ field: ConditionField; operator: Operator; value: string }>
   actions: Array<{ field: ActionField; value: string }>
+  force?: boolean
 }
 
 export const rulesApi = {

@@ -169,13 +169,13 @@ export function loadEnabledRules(db: DatabaseSync): LoadedRule[] {
     actionsByRule.set(a.rule_id, arr)
   }
 
-  return ruleRows.map((r) => ({
+  return orderBySpecificity(ruleRows.map((r) => ({
     id: r.id,
     name: r.name,
     condition_logic: r.condition_logic as ConditionLogic,
     conditions: condsByRule.get(r.id) ?? [],
     actions: actionsByRule.get(r.id) ?? [],
-  }))
+  })))
 }
 
 export function applyRules(tx: TransactionInput, db: DatabaseSync): TransactionInput {
@@ -307,66 +307,122 @@ export function runRulesOnAllTransactions(db: DatabaseSync, rules?: LoadedRule[]
   return updatedCount
 }
 
-// ─── Conflict detection ───────────────────────────────────────────────────────
+// ─── Overlap, specificity & conflict detection ───────────────────────────────
+//
+// A rule is treated as a list of "clauses" (match paths): an AND rule is a single
+// clause containing all its conditions; an OR rule has one clause per condition.
 
-function isMutuallyExclusive(c1: RuleCondition, c2: RuleCondition): boolean {
-  if (c1.field !== c2.field) return false
-  const v1 = c1.value.toLowerCase()
-  const v2 = c2.value.toLowerCase()
-  if (c1.operator === 'is' && c2.operator === 'is' && v1 !== v2) return true
-  if (c1.operator === 'contains' && c2.operator === 'contains' && v1 !== v2 && !v1.includes(v2) && !v2.includes(v1)) return true
-  if (c1.operator === 'starts_with' && c2.operator === 'starts_with' && v1 !== v2 && !v1.startsWith(v2) && !v2.startsWith(v1)) return true
-  if (c1.operator === 'ends_with' && c2.operator === 'ends_with' && v1 !== v2 && !v1.endsWith(v2) && !v2.endsWith(v1)) return true
+type Clause = RuleCondition[]
+
+function toClauses(conditions: RuleCondition[], logic: ConditionLogic): Clause[] {
+  return logic === 'AND' ? [conditions] : conditions.map((c) => [c])
+}
+
+function sameValue(field: ConditionField, a: string, b: string): boolean {
+  if (field === 'amount') return Math.abs(parseFloat(a) - parseFloat(b)) < 0.005
+  return a.toLowerCase() === b.toLowerCase()
+}
+
+// Does an "is v" value satisfy condition c?
+function exactValueSatisfies(field: ConditionField, v: string, c: RuleCondition): boolean {
+  const lv = v.toLowerCase()
+  const cv = c.value.toLowerCase()
+  switch (c.operator) {
+    case 'is': return sameValue(field, v, c.value)
+    case 'is_not': return !sameValue(field, v, c.value)
+    case 'contains': return lv.includes(cv)
+    case 'starts_with': return lv.startsWith(cv)
+    case 'ends_with': return lv.endsWith(cv)
+  }
+}
+
+// Every value matching a also matches b
+function conditionImplies(a: RuleCondition, b: RuleCondition): boolean {
+  if (a.field !== b.field) return false
+  if (a.operator === 'is') return exactValueSatisfies(a.field, a.value, b)
+  const av = a.value.toLowerCase()
+  const bv = b.value.toLowerCase()
+  if (a.operator === b.operator) {
+    switch (a.operator) {
+      case 'is_not': return sameValue(a.field, a.value, b.value)
+      case 'contains': return av.includes(bv)
+      case 'starts_with': return av.startsWith(bv)
+      case 'ends_with': return av.endsWith(bv)
+    }
+  }
+  if (b.operator === 'contains' && (a.operator === 'starts_with' || a.operator === 'ends_with')) {
+    return av.includes(bv)
+  }
   return false
 }
 
-function conditionsCouldOverlap(
-  conds1: RuleCondition[],
-  logic1: ConditionLogic,
-  conds2: RuleCondition[],
-  logic2: ConditionLogic,
-): boolean {
-  if (logic1 === 'AND' && logic2 === 'AND') {
-    // Any single pair of same-field mutually exclusive conditions means the rules
-    // can never both match the same transaction.
-    for (const c1 of conds1) {
-      for (const c2 of conds2) {
-        if (isMutuallyExclusive(c1, c2)) return false
-      }
-    }
-    return true
-  }
+const PATTERN_OPERATORS: Operator[] = ['contains', 'starts_with', 'ends_with']
 
-  if (logic1 === 'OR' || logic2 === 'OR') {
-    // For an OR rule, each condition is an independent match path. We check each
-    // OR condition against the other rule's conditions on the same field. If an
-    // OR condition has no same-field counterpart in the other rule we skip it —
-    // there's no basis for conflict detection across unrelated fields. A conflict
-    // is only flagged when a same-field pair is found that is NOT mutually exclusive.
-    const [orConds, andConds] = logic1 === 'OR' ? [conds1, conds2] : [conds2, conds1]
-    for (const c1 of orConds) {
-      const sameField = andConds.filter((c2) => c2.field === c1.field)
-      if (sameField.length === 0) continue // no same-field assertion in the other rule — skip
-      if (sameField.some((c2) => !isMutuallyExclusive(c1, c2))) return true
-    }
-    return false
+// Treat a and b as never matching the same transaction. Exact for "is" and same-anchor
+// patterns. For other text patterns (e.g. contains "Coles" vs contains "Direct Debit"),
+// unrelated values are assumed to target different merchants — otherwise almost every
+// pair of rules could theoretically overlap.
+function conditionsExclusive(a: RuleCondition, b: RuleCondition): boolean {
+  if (a.field !== b.field) return false
+  if (a.operator === 'is') return !exactValueSatisfies(a.field, a.value, b)
+  if (b.operator === 'is') return !exactValueSatisfies(b.field, b.value, a)
+  const av = a.value.toLowerCase()
+  const bv = b.value.toLowerCase()
+  if (a.operator === 'starts_with' && b.operator === 'starts_with') return !av.startsWith(bv) && !bv.startsWith(av)
+  if (a.operator === 'ends_with' && b.operator === 'ends_with') return !av.endsWith(bv) && !bv.endsWith(av)
+  if (PATTERN_OPERATORS.includes(a.operator) && PATTERN_OPERATORS.includes(b.operator)) {
+    return !av.includes(bv) && !bv.includes(av)
   }
+  return false
+}
 
-  return true
+function clausesCouldOverlap(a: Clause, b: Clause): boolean {
+  return !a.some((ca) => b.some((cb) => conditionsExclusive(ca, cb)))
+}
+
+function clauseImplies(a: Clause, b: Clause): boolean {
+  return b.every((cb) => a.some((ca) => conditionImplies(ca, cb)))
+}
+
+function rulesCouldOverlap(a: Clause[], b: Clause[]): boolean {
+  return a.some((ca) => b.some((cb) => clausesCouldOverlap(ca, cb)))
+}
+
+// Every transaction matching rule a also matches rule b (a is at least as specific as b)
+function ruleImplies(a: Clause[], b: Clause[]): boolean {
+  return a.length > 0 && a.every((ca) => b.some((cb) => clauseImplies(ca, cb)))
+}
+
+function strictlyRefines(a: Clause[], b: Clause[]): boolean {
+  return ruleImplies(a, b) && !ruleImplies(b, a)
+}
+
+// Stable topological order: a rule that strictly refines another always runs after it,
+// so the more specific rule's actions win. Otherwise the existing order is kept.
+function orderBySpecificity(rules: LoadedRule[]): LoadedRule[] {
+  const clauses = rules.map((r) => toClauses(r.conditions, r.condition_logic))
+  const remaining = rules.map((_, i) => i)
+  const ordered: LoadedRule[] = []
+  while (remaining.length > 0) {
+    // Pick the first rule that doesn't refine any other remaining rule
+    const pos = remaining.findIndex((i) => !remaining.some((j) => j !== i && strictlyRefines(clauses[i], clauses[j])))
+    const [next] = remaining.splice(pos === -1 ? 0 : pos, 1)
+    ordered.push(rules[next])
+  }
+  return ordered
 }
 
 export function checkConflict(
   ruleId: number | null,
   conditions: RuleCondition[],
   logic: ConditionLogic,
-  actionFields: string[],
+  actions: Array<{ field: string; value: string }>,
   db: DatabaseSync,
 ): { id: number; name: string } | null {
-  if (actionFields.length === 0 || conditions.length === 0) return null
+  if (actions.length === 0 || conditions.length === 0) return null
 
-  const actionFieldSet = new Set(actionFields)
-
-  const whereClause = ruleId != null ? 'WHERE r.id != ?' : ''
+  // Disabled rules never run, so they can't conflict
+  const whereClause = ruleId != null ? 'WHERE r.is_enabled = 1 AND r.id != ?' : 'WHERE r.is_enabled = 1'
   const params: number[] = ruleId != null ? [ruleId] : []
 
   const otherRules = db
@@ -383,8 +439,8 @@ export function checkConflict(
     .all(...otherIds) as Array<{ rule_id: number; field: string; operator: string; value: string }>
 
   const allOtherActions = db
-    .prepare(`SELECT rule_id, field FROM rule_actions WHERE rule_id IN (${otherPlaceholders})`)
-    .all(...otherIds) as Array<{ rule_id: number; field: string }>
+    .prepare(`SELECT rule_id, field, value FROM rule_actions WHERE rule_id IN (${otherPlaceholders})`)
+    .all(...otherIds) as Array<{ rule_id: number; field: string; value: string }>
 
   const condsByOtherRule = new Map<number, RuleCondition[]>()
   for (const c of allOtherConds) {
@@ -393,22 +449,28 @@ export function checkConflict(
     condsByOtherRule.set(c.rule_id, arr)
   }
 
-  const actionFieldsByRule = new Map<number, Set<string>>()
+  const actionsByRule = new Map<number, Array<{ field: string; value: string }>>()
   for (const a of allOtherActions) {
-    const set = actionFieldsByRule.get(a.rule_id) ?? new Set()
-    set.add(a.field)
-    actionFieldsByRule.set(a.rule_id, set)
+    const arr = actionsByRule.get(a.rule_id) ?? []
+    arr.push(a)
+    actionsByRule.set(a.rule_id, arr)
   }
 
-  for (const other of otherRules) {
-    const otherActionFields = actionFieldsByRule.get(other.id) ?? new Set()
-    const actionOverlap = [...otherActionFields].some((f) => actionFieldSet.has(f))
-    if (!actionOverlap) continue
+  const clauses = toClauses(conditions, logic)
 
-    const otherConds = condsByOtherRule.get(other.id) ?? []
-    if (conditionsCouldOverlap(conditions, logic, otherConds, other.condition_logic as ConditionLogic)) {
-      return { id: other.id, name: other.name }
-    }
+  for (const other of otherRules) {
+    // Only a conflict if both rules set the same field to different values
+    const otherActions = actionsByRule.get(other.id) ?? []
+    const disagrees = otherActions.some((oa) => actions.some((a) => a.field === oa.field && a.value !== oa.value))
+    if (!disagrees) continue
+
+    const otherClauses = toClauses(condsByOtherRule.get(other.id) ?? [], other.condition_logic as ConditionLogic)
+    if (!rulesCouldOverlap(clauses, otherClauses)) continue
+
+    // One rule is a more specific version of the other — the specific one wins, no ambiguity
+    if (strictlyRefines(clauses, otherClauses) || strictlyRefines(otherClauses, clauses)) continue
+
+    return { id: other.id, name: other.name }
   }
 
   return null
