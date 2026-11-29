@@ -260,9 +260,9 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
         {!isAccountLinkedCategory && (
           <div className="flex items-start justify-between gap-4 p-3 rounded-lg bg-surface-2 border border-border">
             <div>
-              <div className="text-sm font-medium text-primary">Hidden category</div>
+              <div className="text-sm font-medium text-primary">Archive category</div>
               <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                Hide it from the budget page and from new transaction category dropdowns while keeping its history visible in reports.
+                Remove it from the budget page and from new transaction category dropdowns while keeping its history visible in reports.
               </p>
             </div>
             <button

@@ -212,7 +212,7 @@ function CategoryRow({
             </span>
             <span className={`text-sm ${cat.isUnlisted ? 'text-muted' : 'text-primary'}`}>{cat.name}</span>
             {cat.isUnlisted && (
-              <span className="px-1.5 py-0.5 rounded bg-surface-3 text-xs text-muted uppercase tracking-wide">Hidden</span>
+              <span className="px-1.5 py-0.5 rounded bg-surface-3 text-xs text-muted uppercase tracking-wide">Archived</span>
             )}
             {isCovered && (
               <span className="text-xs text-accent-dim">covered</span>
@@ -632,7 +632,7 @@ function IncomeCategoryRow({
             </span>
             <span className={`text-sm ${cat.isUnlisted ? 'text-muted' : 'text-primary'}`}>{cat.name}</span>
             {cat.isUnlisted && (
-              <span className="px-1.5 py-0.5 rounded bg-surface-3 text-xs text-muted uppercase tracking-wide">Hidden</span>
+              <span className="px-1.5 py-0.5 rounded bg-surface-3 text-xs text-muted uppercase tracking-wide">Archived</span>
             )}
           </div>
         </td>

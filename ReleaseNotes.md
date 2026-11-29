@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Enhancements
+- Budget: "Hidden category" is renamed **Archive category**. The row badge now reads *Archived*, and the Budget page toggle is **Show archived**. Behaviour is unchanged.
+
 ---
 
 ## v1.17.0 — 2026-11-29

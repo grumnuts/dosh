@@ -196,7 +196,7 @@ export function BudgetPage() {
             onClick={() => setShowHidden(!showHidden)}
             className="flex items-center gap-2 text-xs text-secondary"
           >
-            <span>Show hidden</span>
+            <span>Show archived</span>
             <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${showHidden ? 'bg-accent' : 'bg-surface-3'}`}>
               <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${showHidden ? 'translate-x-4' : 'translate-x-0.5'}`} />
             </span>
@@ -213,7 +213,7 @@ export function BudgetPage() {
             onClick={() => setShowHidden(!showHidden)}
             className="flex items-center gap-2 text-xs text-secondary hover:text-primary transition-colors"
           >
-            <span>Show hidden</span>
+            <span>Show archived</span>
             <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${showHidden ? 'bg-accent' : 'bg-surface-3'}`}>
               <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${showHidden ? 'translate-x-4' : 'translate-x-0.5'}`} />
             </span>
