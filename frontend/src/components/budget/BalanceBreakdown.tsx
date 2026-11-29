@@ -97,7 +97,7 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
   const badges = [
     { key: 'covered', items: byKind('covered'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.good },
     { key: 'covering', items: byKind('covering'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.neutral },
-    { key: 'sweptIn', items: byKind('sweptIn'), icon: <SweepIcon size={12} />, colour: STATUS_COLOURS.good },
+    { key: 'sweptIn', items: byKind('sweptIn'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.good },
     { key: 'sweptOut', items: byKind('sweptOut'), icon: <SweepIcon size={12} />, colour: STATUS_COLOURS.neutral },
   ]
     .filter((b) => b.items.length > 0)
