@@ -494,9 +494,11 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
       .prepare(
         `SELECT t.category_id, t.id, t.type, t.amount,
                 pair.id AS pair_id, pair.category_id AS pair_category_id,
-                COALESCE(pair_category.name, pair_account.name) AS counterpart
+                CASE WHEN pair.category_id IS NOT NULL AND pair.category_id != t.category_id
+                  THEN pair_category.name ELSE pair_account.name END AS counterpart
          FROM transactions t
          LEFT JOIN transactions pair ON pair.id = t.transfer_pair_id
+           OR (t.transfer_pair_id IS NULL AND pair.transfer_pair_id = t.id)
          LEFT JOIN budget_categories pair_category ON pair_category.id = pair.category_id
          LEFT JOIN accounts pair_account ON pair_account.id = pair.account_id
          WHERE t.category_id IN (${ph})
