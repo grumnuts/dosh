@@ -23,8 +23,15 @@ export interface BudgetCategory {
   catchUp: boolean
   isInvestment: boolean
     isUnlisted: boolean
-  coveringCategories: Array<{ id: number; name: string; transactionId: number }>
-  sweepingCategories: Array<{ id: number; name: string; transactionId: number }>
+  adjustments: BalanceAdjustment[]
+}
+
+export interface BalanceAdjustment {
+  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
+  amount: number
+  counterpart: string | null
+  /** Outgoing leg to pass to undoCover/undoSweep; null when the move involved an account */
+  undoTransactionId: number | null
 }
 
 export interface BudgetGroup {

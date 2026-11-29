@@ -144,8 +144,14 @@ interface BudgetCategory {
   sortOrder: number
   catchUp: boolean
   isInvestment: boolean
-  coveringCategories: Array<{ id: number; name: string; transactionId: number }>
-  sweepingCategories: Array<{ id: number; name: string; transactionId: number }>
+  adjustments: BalanceAdjustment[]
+}
+
+interface BalanceAdjustment {
+  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
+  amount: number
+  counterpart: string | null
+  undoTransactionId: number | null
 }
 
 interface IncomeCategory {
@@ -479,51 +485,45 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
     }
   }
 
-  const coveringCategoriesMap = new Map<number, Array<{ id: number; name: string; transactionId: number }>>()
+  // Individual cover/sweep legs with their counterpart, mirroring the balance terms above:
+  // covered = covers, covering = coversGiven, sweptOut = sweeps, sweptIn = sweepIns.
+  const adjustmentsMap = new Map<number, BalanceAdjustment[]>()
   for (const { start, end, ids } of spentByPeriodKey.values()) {
     const ph = ids.map(() => '?').join(',')
     const rows = db
       .prepare(
-        `SELECT source.category_id, source.id AS transaction_id,
-                target.category_id AS target_category_id, target_category.name AS target_name
-         FROM transactions source
-         JOIN transactions target ON target.id = source.transfer_pair_id
-         JOIN budget_categories target_category ON target_category.id = target.category_id
-         WHERE source.category_id IN (${ph})
-           AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) >= ? AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) <= ?
-           AND source.type = 'cover' AND source.amount < 0
-           AND target.category_id IS NOT NULL
-           AND source.category_id != target.category_id`,
+        `SELECT t.category_id, t.id, t.type, t.amount,
+                pair.id AS pair_id, pair.category_id AS pair_category_id,
+                COALESCE(pair_category.name, pair_account.name) AS counterpart
+         FROM transactions t
+         LEFT JOIN transactions pair ON pair.id = t.transfer_pair_id
+         LEFT JOIN budget_categories pair_category ON pair_category.id = pair.category_id
+         LEFT JOIN accounts pair_account ON pair_account.id = pair.account_id
+         WHERE t.category_id IN (${ph})
+           AND COALESCE(NULLIF(t.cover_week_start, ''), date(t.date, '-' || CAST(strftime('%w', t.date) AS INTEGER) || ' days')) >= ?
+           AND COALESCE(NULLIF(t.cover_week_start, ''), date(t.date, '-' || CAST(strftime('%w', t.date) AS INTEGER) || ' days')) <= ?
+           AND t.type IN ('cover', 'sweep')
+         ORDER BY t.date, t.id`,
       )
-      .all(...ids, start, end) as Array<{ category_id: number; transaction_id: number; target_category_id: number; target_name: string }>
-    for (const row of rows) {
-      const existing = coveringCategoriesMap.get(row.category_id) ?? []
-      existing.push({ id: row.target_category_id, name: row.target_name, transactionId: row.transaction_id })
-      coveringCategoriesMap.set(row.category_id, existing)
-    }
-  }
-
-  const sweepingCategoriesMap = new Map<number, Array<{ id: number; name: string; transactionId: number }>>()
-  for (const { start, end, ids } of spentByPeriodKey.values()) {
-    const ph = ids.map(() => '?').join(',')
-    const rows = db
-      .prepare(
-        `SELECT source.category_id, source.id AS transaction_id,
-                target.category_id AS target_category_id, target_category.name AS target_name
-         FROM transactions source
-         JOIN transactions target ON target.id = source.transfer_pair_id
-         JOIN budget_categories target_category ON target_category.id = target.category_id
-         WHERE source.category_id IN (${ph})
-           AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) >= ? AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) <= ?
-           AND source.type = 'sweep' AND source.amount < 0
-           AND target.category_id IS NOT NULL
-           AND source.category_id != target.category_id`,
-      )
-      .all(...ids, start, end) as Array<{ category_id: number; transaction_id: number; target_category_id: number; target_name: string }>
-    for (const row of rows) {
-      const existing = sweepingCategoriesMap.get(row.category_id) ?? []
-      existing.push({ id: row.target_category_id, name: row.target_name, transactionId: row.transaction_id })
-      sweepingCategoriesMap.set(row.category_id, existing)
+      .all(...ids, start, end) as Array<{
+        category_id: number; id: number; type: string; amount: number
+        pair_id: number | null; pair_category_id: number | null; counterpart: string | null
+      }>
+    for (const r of rows) {
+      const betweenCategories = r.pair_category_id !== null && r.pair_category_id !== r.category_id
+      let kind: BalanceAdjustment['kind']
+      if (r.type === 'cover') {
+        if (r.amount > 0) kind = 'covered'
+        else if (betweenCategories) kind = 'covering'
+        else continue
+      } else {
+        kind = r.amount < 0 ? 'sweptOut' : 'sweptIn'
+      }
+      // Undo endpoints take the outgoing leg and only support category-to-category moves
+      const undoTransactionId = betweenCategories ? (r.amount < 0 ? r.id : r.pair_id) : null
+      const existing = adjustmentsMap.get(r.category_id) ?? []
+      existing.push({ kind, amount: Math.abs(r.amount), counterpart: r.counterpart, undoTransactionId })
+      adjustmentsMap.set(r.category_id, existing)
     }
   }
 
@@ -625,8 +625,7 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
         catchUp: cat.catch_up === 1,
         isInvestment: cat.is_investment === 1,
           isUnlisted: cat.is_unlisted === 1,
-        coveringCategories: coveringCategoriesMap.get(cat.id) ?? [],
-        sweepingCategories: sweepingCategoriesMap.get(cat.id) ?? [],
+        adjustments: adjustmentsMap.get(cat.id) ?? [],
       }
     })
 
