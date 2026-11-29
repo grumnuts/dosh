@@ -36,6 +36,8 @@ interface CategoryProp {
 interface Props {
   open: boolean
   onClose: () => void
+  /** Called after a successful save, once the editor has closed */
+  onSaved?: () => void
   groupId: number
   groupName: string
   weekStart?: string
@@ -62,7 +64,7 @@ function getPeriodStart(weekStart: string, period: string): string {
   }
 }
 
-export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '', isIncomeGroup, isAccountLinkedCategory, linkedAccountType, isInvestmentGroup, category }: Props) {
+export function CategoryModal({ open, onClose, onSaved, groupId, groupName, weekStart = '', isIncomeGroup, isAccountLinkedCategory, linkedAccountType, isInvestmentGroup, category }: Props) {
   const qc = useQueryClient()
   const isEdit = !!category
   const [selectedGroupId, setSelectedGroupId] = useState(groupId)
@@ -127,6 +129,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['budget'] })
       onClose()
+      onSaved?.()
     },
   })
 
