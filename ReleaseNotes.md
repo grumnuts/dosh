@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Enhancements
+- Budget (mobile): expense categories show **Spent** and **Balance** instead of Weekly and Balance. Weekly is still shown on wider screens and in the weekly allocation total.
 - Budget: "Hidden category" is renamed **Archive category**. The row badge now reads *Archived*, and the Budget page toggle is **Show archived**. Behaviour is unchanged.
 - Budget: in the category editor, Catch Up now sits below Archive category so Notes is directly under the amount and period.
 - Budget: the text tags on category rows (covered, covering…, swept to…, swept, rolled forward, rollover) are replaced by small icons. The icon shows which way the money moved (in, out, rolled in, rolled forward) and the colour shows what kind of money it was: green for excess money, red for overspending. Hover an icon for details. The duplicate "swept to X" + "swept" tags are gone.
