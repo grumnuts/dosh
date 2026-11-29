@@ -39,9 +39,11 @@ A self-hosted, zero-based envelope budgeting app. Set a budget per category with
 
 - **Envelope budgeting** — assign a budget to each category with its own period (weekly through annually); spending tracks against that period
 - **Transaction management** — manually add transactions or import bank CSVs with duplicate detection and column mapping; filter by date, account, payee, category, or use the possible duplicates view to spot accidental double-entries
-- **Cover overspend** — transfer from a savings account to cover an overspent category, tagged back to the budget; supports partial amounts to cover from multiple sources
-- **Sweep to savings** — move unspent budget balance to a savings account at the end of a period; the reverse of cover
+- **Cover overspend** — transfer from a savings account or another category to cover an overspent category, tagged back to the budget; supports partial amounts to cover from multiple sources
+- **Sweep** — move unspent budget balance to a savings account or another category at the end of a period; the reverse of cover
 - **Roll forward** — carry a category's remaining balance into the next period, including intentional overspending; partial amounts supported; fully reversible
+- **Balance breakdown** — every category's balance is explained line by line (budgeted, spent, each cover, sweep and rollover), with status icons on the budget page and undo for any cover, sweep or rollover from the category's details view
+- **Archive categories** — retire a category from the budget page and new transactions while keeping its history in reports
 - **Debt tracking** — debt accounts auto-create a budget category; payments reduce the outstanding balance and appear in a dedicated Debt Payments section; closing a paid-off debt hides it from active budget and portfolio progress views
 - **Investment tracking** — tag budget categories with a ticker symbol; buy and sell transactions record quantity, trade value, and fees; portfolio view shows holdings, market value, and fee-aware gain/loss with live prices; portfolio value-over-time chart with per-ticker drill-down; asset breakdown shows each holding as a percentage of total assets
 - **Rules** — automatically set category, payee, description, account, amount, date or transaction type (e.g. convert to a transfer) when transactions match conditions; more specific rules override general ones, and overlapping rules that would disagree are flagged when saving
