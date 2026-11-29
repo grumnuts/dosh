@@ -28,7 +28,7 @@ import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
 import { CategoryModal } from './CategoryModal'
-import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon, ACTION_BUTTON_CLASS, COVER_BUTTON_CLASS } from './BalanceBreakdown'
+import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon, ACTION_BUTTON_CLASS, COVER_BUTTON_CLASS, SWEEP_BUTTON_CLASS } from './BalanceBreakdown'
 import { GroupModal } from './GroupModal'
 
 interface BudgetTableProps {
@@ -187,7 +187,7 @@ function CategoryRow({
                 <button
                   title="Sweep unspent balance"
                   onClick={(e) => { e.stopPropagation(); setSweepOpen(true) }}
-                  className={ACTION_BUTTON_CLASS}
+                  className={SWEEP_BUTTON_CLASS}
                 >
                   <SweepIcon />
                 </button>

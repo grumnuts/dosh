@@ -313,7 +313,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
               )}
               {showSweepButton && (
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setSweepOpen(true)}>
-                  <span className="text-blue-400"><SweepIcon size={14} /></span>
+                  <span className="text-accent"><SweepIcon size={14} /></span>
                   Sweep
                 </Button>
               )}
