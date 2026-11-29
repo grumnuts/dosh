@@ -11,7 +11,7 @@ import { budgetApi, BudgetCategory, CategoryInput } from '../../api/budget'
 import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
-import { BalanceBreakdown, UndoTarget } from './BalanceBreakdown'
+import { BalanceBreakdown, UndoTarget, CoverIcon, SweepIcon, RollForwardIcon } from './BalanceBreakdown'
 import { Account } from '../../api/accounts'
 
 const schema = z.object({
@@ -101,23 +101,16 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
   const [catchUp, setCatchUp] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [undoTarget, setUndoTarget] = useState<UndoTarget | null>(null)
+  const [pendingUndos, setPendingUndos] = useState<UndoTarget[]>([])
   const [coverOpen, setCoverOpen] = useState(false)
   const [sweepOpen, setSweepOpen] = useState(false)
   const [rollForwardOpen, setRollForwardOpen] = useState(false)
 
-  const undoAdjustment = useMutation({
-    mutationFn: (target: UndoTarget) =>
-      target.type === 'cover' ? budgetApi.undoCover(target.id)
-        : target.type === 'sweep' ? budgetApi.undoSweep(target.id)
-          : budgetApi.undoRollover(target.id),
-    onSuccess: () => {
-      setUndoTarget(null)
-      qc.invalidateQueries({ queryKey: ['budget'] })
-      qc.invalidateQueries({ queryKey: ['transactions'] })
-      qc.invalidateQueries({ queryKey: ['reports'] })
-    },
-  })
+  const togglePendingUndo = (target: UndoTarget) =>
+    setPendingUndos((current) =>
+      current.some((u) => u.type === target.type && u.id === target.id)
+        ? current.filter((u) => !(u.type === target.type && u.id === target.id))
+        : [...current, target])
 
   const showCoverButton = isEdit && category?.isOverspent && !!fullCategory && !!transactionalAccounts?.length
   const showSweepButton = isEdit && !category?.isOverspent && !!fullCategory && (fullCategory.balance > 0) && !!transactionalAccounts?.length
@@ -127,6 +120,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
   useEffect(() => {
     if (open) {
+      setPendingUndos([])
       setSelectedGroupId(groupId)
       if (category) {
         setCatchUp(category.catchUp)
@@ -147,6 +141,11 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
   const mutation = useMutation({
     mutationFn: async (data: CategoryInput): Promise<{ id: number }> => {
+      for (const undo of pendingUndos) {
+        if (undo.type === 'cover') await budgetApi.undoCover(undo.id)
+        else if (undo.type === 'sweep') await budgetApi.undoSweep(undo.id)
+        else await budgetApi.undoRollover(undo.id)
+      }
       if (isEdit) {
         await budgetApi.updateCategory(category!.id, data)
         return { id: category!.id }
@@ -155,8 +154,15 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['budget'] })
+      if (pendingUndos.length > 0) {
+        qc.invalidateQueries({ queryKey: ['transactions'] })
+        qc.invalidateQueries({ queryKey: ['reports'] })
+        qc.invalidateQueries({ queryKey: ['accounts'] })
+      }
       onClose()
     },
+    // An undo may have applied before a later step failed, so refresh either way
+    onError: () => qc.invalidateQueries({ queryKey: ['budget'] }),
   })
 
   const deleteMutation = useMutation({
@@ -190,7 +196,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
         {isEdit && fullCategory && (
           <div className="rounded-lg bg-surface-2 px-3 py-2">
-            <BalanceBreakdown cat={fullCategory} onUndo={setUndoTarget} />
+            <BalanceBreakdown cat={fullCategory} pendingUndos={pendingUndos} onToggleUndo={togglePendingUndo} />
           </div>
         )}
 
@@ -301,34 +307,24 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
             <div className="flex justify-center gap-2 sm:hidden">
               {showCoverButton && (
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setCoverOpen(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-danger"><path d="M12 2v11" /><path d="M12 22l-6-9h12z" fill="currentColor" /><path d="M5 22h14" /></svg>
+                  <span className="text-blue-400"><CoverIcon size={14} /></span>
                   Cover
                 </Button>
               )}
               {showSweepButton && (
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setSweepOpen(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-accent"><path d="M5 2h14" /><path d="M12 2l-6 9h12z" fill="currentColor" /><path d="M12 11v11" /></svg>
+                  <span className="text-blue-400"><SweepIcon size={14} /></span>
                   Sweep
                 </Button>
               )}
               {showRollForwardButton && (
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setRollForwardOpen(true)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-blue-400"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+                  <span className="text-blue-400"><RollForwardIcon size={14} /></span>
                   Roll Forward
                 </Button>
               )}
             </div>
           )}
-          <ConfirmModal
-            open={undoTarget !== null}
-            onClose={() => setUndoTarget(null)}
-            onConfirm={() => { if (undoTarget) undoAdjustment.mutate(undoTarget) }}
-            title={undoTarget?.type === 'cover' ? 'Undo Category Cover' : undoTarget?.type === 'sweep' ? 'Undo Category Sweep' : 'Undo Roll Forward'}
-            message={undoTarget?.type === 'rollover'
-              ? 'Are you sure you want to undo the rolled-forward balance?'
-              : 'Both categories\' balances will be restored.'}
-            loading={undoAdjustment.isPending}
-          />
           <div className="flex items-center gap-3 pt-2">
             {isEdit && !isAccountLinkedCategory && (
               <Button type="button" variant="danger" onClick={() => setConfirmDelete(true)}>

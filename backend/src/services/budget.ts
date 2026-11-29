@@ -521,8 +521,8 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
       } else {
         kind = r.amount < 0 ? 'sweptOut' : 'sweptIn'
       }
-      // Undo endpoints take the outgoing leg and only support category-to-category moves
-      const undoTransactionId = betweenCategories ? (r.amount < 0 ? r.id : r.pair_id) : null
+      // Undo endpoints take the outgoing leg of the pair
+      const undoTransactionId = r.pair_id === null ? null : r.amount < 0 ? r.id : r.pair_id
       const existing = adjustmentsMap.get(r.category_id) ?? []
       existing.push({ kind, amount: Math.abs(r.amount), counterpart: r.counterpart, undoTransactionId })
       adjustmentsMap.set(r.category_id, existing)

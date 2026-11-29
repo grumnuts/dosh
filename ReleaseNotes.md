@@ -3,9 +3,10 @@
 ## Unreleased
 
 ### Enhancements
-- Budget: the text tags on category rows (covered, covering…, swept to…, swept, rolled forward, rollover) are replaced by small icons. Green means money came in, grey means money moved out, and red means overspending was carried in. Hover an icon for details. They take far less room, and the duplicate "swept to X" + "swept" tags are gone.
+- Budget: the text tags on category rows (covered, covering…, swept to…, swept, rolled forward, rollover) are replaced by small icons. Green is good (covered, swept in, balance rolled in), red is bad (overspending rolled in) and blue is neutral (covering others, swept out, rolled forward). Hover an icon for details. The duplicate "swept to X" + "swept" tags are gone.
+- Budget: all action buttons (Cover, Roll Forward, Sweep) use the same icons as the status icons, in one consistent colour.
 - Budget: hover over a category's balance (desktop) to see the full calculation. Each cover, sweep and rollover is listed by name, e.g. *Covering Finn School*, *Rolled in from wk of 15 Nov*.
-- Budget: the category editor shows the same breakdown at every screen size, with **×** to undo category covers, category sweeps and roll forwards. Undo has moved there from the row tags.
+- Budget: undo is now done from the category editor's balance breakdown instead of the row's Undo Roll button and the × on tags. Click **×** to mark a cover, sweep or roll forward for undo; it's struck through, the balance shows the result, and it's applied when you press **Save** (Cancel discards it). Covers and sweeps to or from savings accounts can now be undone too, which deletes both transactions from the ledger.
 
 ### Bug Fixes
 - Budget API: `rolledOut` was reported as 0 when overspending was rolled forward. It now holds the signed amount, so the balance breakdown adds up.

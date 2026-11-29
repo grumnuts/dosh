@@ -30,7 +30,7 @@ export interface BalanceAdjustment {
   kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
   amount: number
   counterpart: string | null
-  /** Outgoing leg to pass to undoCover/undoSweep; null when the move involved an account */
+  /** Outgoing leg to pass to undoCover/undoSweep; null for legacy moves with no paired transaction */
   undoTransactionId: number | null
 }
 

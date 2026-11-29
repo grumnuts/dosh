@@ -15,7 +15,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useLocalStorageBool } from '../../hooks/useLocalStorageBool'
 import { useResizableCols, ResizeHandle } from '../../hooks/useResizableCols'
 import { useLongPress } from '../../hooks/useLongPress'
@@ -28,9 +28,8 @@ import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
 import { CategoryModal } from './CategoryModal'
-import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon } from './BalanceBreakdown'
+import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon, ACTION_BUTTON_CLASS } from './BalanceBreakdown'
 import { GroupModal } from './GroupModal'
-import { ConfirmModal } from '../ui/ConfirmModal'
 
 interface BudgetTableProps {
   data: BudgetWeek
@@ -55,15 +54,6 @@ const PERIOD_COLOURS: Record<string, string> = {
 
 // ─── Action icons ────────────────────────────────────────────────────────────
 
-
-function UndoRollIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="1 4 1 10 7 10" />
-      <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-    </svg>
-  )
-}
 
 // ─── Grip handle ─────────────────────────────────────────────────────────────
 
@@ -127,19 +117,12 @@ function CategoryRow({
   dragAttributes,
 }: CategoryRowProps) {
   const { isReadonly } = useAuth()
-  const qc = useQueryClient()
   const [coverOpen, setCoverOpen] = useState(false)
   const [sweepOpen, setSweepOpen] = useState(false)
   const [rollForwardOpen, setRollForwardOpen] = useState(false)
-  const [undoRolloverOpen, setUndoRolloverOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const transactionalAccounts = accounts
   const isRolledOut = cat.rolloverIdOut !== null
-
-  const undoRollover = useMutation({
-    mutationFn: () => budgetApi.undoRollover(cat.rolloverIdOut!),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['budget'] }),
-  })
 
   return (
     <>
@@ -195,39 +178,29 @@ function CategoryRow({
                 <button
                   title="Cover overspend"
                   onClick={(e) => { e.stopPropagation(); setCoverOpen(true) }}
-                  className="text-danger hover:text-danger/70 transition-colors"
+                  className={ACTION_BUTTON_CLASS}
                 >
                   <CoverIcon />
                 </button>
               )}
-              {isRolledOut ? (
+              {!isRolledOut && cat.balance !== 0 && (
                 <button
-                  title="Undo roll forward"
-                  onClick={(e) => { e.stopPropagation(); setUndoRolloverOpen(true) }}
-                  className="text-orange-400 hover:text-orange-300 transition-colors"
+                  title={cat.isOverspent ? 'Roll overspending forward to next period' : 'Roll balance forward to next period'}
+                  onClick={(e) => { e.stopPropagation(); setRollForwardOpen(true) }}
+                  className={ACTION_BUTTON_CLASS}
                 >
-                  <UndoRollIcon />
+                  <RollForwardIcon />
                 </button>
-              ) : (cat.balance !== 0 && (
-                <>
-                  <button
-                    title={cat.isOverspent ? 'Roll overspending forward to next period' : 'Roll balance forward to next period'}
-                    onClick={(e) => { e.stopPropagation(); setRollForwardOpen(true) }}
-                    className="text-blue-400 hover:text-blue-300 transition-colors"
-                  >
-                    <RollForwardIcon />
-                  </button>
-                  {!cat.isOverspent && (
-                    <button
-                      title="Sweep unspent balance"
-                      onClick={(e) => { e.stopPropagation(); setSweepOpen(true) }}
-                      className="text-accent hover:text-accent/70 transition-colors"
-                    >
-                      <SweepIcon />
-                    </button>
-                  )}
-                </>
-              ))}
+              )}
+              {!isRolledOut && cat.balance > 0 && (
+                <button
+                  title="Sweep unspent balance"
+                  onClick={(e) => { e.stopPropagation(); setSweepOpen(true) }}
+                  className={ACTION_BUTTON_CLASS}
+                >
+                  <SweepIcon />
+                </button>
+              )}
             </div>
           )}
         </td>
@@ -263,14 +236,6 @@ function CategoryRow({
           weekStart={weekStart}
         />
       )}
-      <ConfirmModal
-        open={undoRolloverOpen}
-        onClose={() => setUndoRolloverOpen(false)}
-        onConfirm={() => { undoRollover.mutate(); setUndoRolloverOpen(false) }}
-        title="Undo Roll Forward"
-        message="Are you sure you want to undo the rolled-forward balance?"
-        loading={undoRollover.isPending}
-      />
 
       <CategoryModal
         open={editOpen}

@@ -42,6 +42,15 @@ export function RollForwardIcon({ size = 15 }: { size?: number }) {
   )
 }
 
+// Status icons: good = green, bad = red, neutral = blue. Action buttons are always neutral.
+const STATUS_COLOURS: Record<'good' | 'bad' | 'neutral', string> = {
+  good: 'text-accent',
+  bad: 'text-danger',
+  neutral: 'text-blue-400',
+}
+
+export const ACTION_BUTTON_CLASS = 'text-blue-400 hover:text-blue-300 transition-colors'
+
 // ─── Labels ──────────────────────────────────────────────────────────────────
 
 const ADJUSTMENT_LABELS: Record<BalanceAdjustment['kind'], string> = {
@@ -75,10 +84,7 @@ function adjustmentLabel(a: BalanceAdjustment): string {
 
 // ─── Row badges ──────────────────────────────────────────────────────────────
 
-/**
- * One small icon per kind of balance adjustment. Colour shows direction:
- * green = money into this category, grey = moved out, red = overspending carried in.
- */
+/** One small icon per kind of balance adjustment, coloured green (good), red (bad) or blue (neutral). */
 export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
   const byKind = (kind: BalanceAdjustment['kind']) => cat.adjustments.filter((a) => a.kind === kind)
   const describe = (items: BalanceAdjustment[]) =>
@@ -86,10 +92,10 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
   const rolledIn = cat.rolledInFrom.reduce((sum, r) => sum + r.amount, 0)
 
   const badges = [
-    { key: 'covered', items: byKind('covered'), icon: <CoverIcon size={12} />, colour: 'text-accent-dim' },
-    { key: 'covering', items: byKind('covering'), icon: <CoverIcon size={12} />, colour: 'text-transfer' },
-    { key: 'sweptIn', items: byKind('sweptIn'), icon: <SweepIcon size={12} />, colour: 'text-accent-dim' },
-    { key: 'sweptOut', items: byKind('sweptOut'), icon: <SweepIcon size={12} />, colour: 'text-transfer' },
+    { key: 'covered', items: byKind('covered'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.good },
+    { key: 'covering', items: byKind('covering'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.neutral },
+    { key: 'sweptIn', items: byKind('sweptIn'), icon: <SweepIcon size={12} />, colour: STATUS_COLOURS.good },
+    { key: 'sweptOut', items: byKind('sweptOut'), icon: <SweepIcon size={12} />, colour: STATUS_COLOURS.neutral },
   ]
     .filter((b) => b.items.length > 0)
     .map((b) => ({ key: b.key, icon: b.icon, colour: b.colour, title: describe(b.items) }))
@@ -98,7 +104,7 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
     badges.push({
       key: 'rolledIn',
       icon: <RollForwardIcon size={12} />,
-      colour: rolledIn > 0 ? 'text-accent-dim' : 'text-danger',
+      colour: rolledIn > 0 ? STATUS_COLOURS.good : STATUS_COLOURS.bad,
       title: cat.rolledInFrom.map((r) => `Rolled in from ${formatWeekOf(r.sourceWeekStart)} (${formatMoney(r.amount)})`).join('\n'),
     })
   }
@@ -106,7 +112,7 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
     badges.push({
       key: 'rolledOut',
       icon: <RollForwardIcon size={12} />,
-      colour: 'text-transfer',
+      colour: STATUS_COLOURS.neutral,
       title: `Rolled forward to next period (${formatMoney(cat.rolledOut)})`,
     })
   }
@@ -160,30 +166,46 @@ function breakdownLines(cat: BreakdownCategory): BreakdownLine[] {
   return lines.filter((l) => l.cents !== 0)
 }
 
-export function BalanceBreakdown({ cat, onUndo }: { cat: BreakdownCategory; onUndo?: (target: UndoTarget) => void }) {
+interface BalanceBreakdownProps {
+  cat: BreakdownCategory
+  /** Undos marked in the editor but not yet saved; shown struck through */
+  pendingUndos?: UndoTarget[]
+  onToggleUndo?: (target: UndoTarget) => void
+}
+
+export function BalanceBreakdown({ cat, pendingUndos = [], onToggleUndo }: BalanceBreakdownProps) {
+  const isPending = (undo?: UndoTarget) =>
+    !!undo && pendingUndos.some((u) => u.type === undo.type && u.id === undo.id)
+  const lines = breakdownLines(cat)
+  const struck = (pending: boolean) => (pending ? 'line-through opacity-50' : '')
+  const balance = cat.balance - lines.filter((l) => isPending(l.undo)).reduce((sum, l) => sum + l.cents, 0)
+
   return (
     <div className="text-xs font-mono tabular-nums">
-      {breakdownLines(cat).map((line) => (
-        <div key={line.key} className="flex items-center justify-between gap-6 py-0.5">
-          <span className="font-sans text-muted">{line.label}</span>
-          <span className="flex items-center gap-2">
-            <span className={line.cents < 0 ? 'text-danger' : 'text-secondary'}>{formatMoney(line.cents)}</span>
-            {onUndo && line.undo && (
-              <button
-                type="button"
-                title={`Undo: ${line.label}`}
-                onClick={() => onUndo(line.undo!)}
-                className="font-sans text-muted hover:text-danger transition-colors"
-              >
-                ×
-              </button>
-            )}
-          </span>
-        </div>
-      ))}
+      {lines.map((line) => {
+        const pending = isPending(line.undo)
+        return (
+          <div key={line.key} className="flex items-center justify-between gap-6 py-0.5">
+            <span className={`font-sans text-muted ${struck(pending)}`}>{line.label}</span>
+            <span className="flex items-center gap-2">
+              <span className={`${line.cents < 0 ? 'text-danger' : 'text-secondary'} ${struck(pending)}`}>{formatMoney(line.cents)}</span>
+              {onToggleUndo && line.undo && (
+                <button
+                  type="button"
+                  title={pending ? `Keep: ${line.label}` : `Undo on save: ${line.label}`}
+                  onClick={() => onToggleUndo(line.undo!)}
+                  className="font-sans text-muted hover:text-primary transition-colors"
+                >
+                  {pending ? '↺' : '×'}
+                </button>
+              )}
+            </span>
+          </div>
+        )
+      })}
       <div className="flex justify-between gap-6 border-t border-border mt-1 pt-1">
         <span className="font-sans text-primary">Balance</span>
-        <span className={cat.balance < 0 ? 'text-danger font-semibold' : 'text-primary font-semibold'}>{formatMoney(cat.balance)}</span>
+        <span className={balance < 0 ? 'text-danger font-semibold' : 'text-primary font-semibold'}>{formatMoney(balance)}</span>
       </div>
     </div>
   )
