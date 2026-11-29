@@ -234,27 +234,6 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
           </Select>
         </div>
 
-        {showCatchupToggle && (
-          <div className="flex items-start justify-between gap-4 p-3 rounded-lg bg-surface-2 border border-border">
-            <div>
-              <div className="text-sm font-medium text-primary">Catch Up</div>
-              <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                Sets a higher weekly amount to cover the full budgeted amount by the end of the {selectedPeriod === 'monthly' ? 'month' : selectedPeriod === 'quarterly' ? 'quarter' : 'year'}.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={catchUp}
-              onClick={() => setCatchUp((v) => !v)}
-              className={`relative shrink-0 mt-0.5 w-10 h-6 rounded-full transition-colors focus:outline-none ${catchUp ? 'bg-accent' : 'bg-surface-3'}`}
-            >
-              <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${catchUp ? 'translate-x-4' : 'translate-x-0'}`} />
-            </button>
-          </div>
-        )}
-
-
         <Textarea label="Notes (optional)" {...register('notes')} rows={2} />
 
         {!isAccountLinkedCategory && (
@@ -273,6 +252,26 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
               className={`relative shrink-0 mt-0.5 w-10 h-6 rounded-full transition-colors focus:outline-none ${watch('isUnlisted') ? 'bg-accent' : 'bg-surface-3'}`}
             >
               <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${watch('isUnlisted') ? 'translate-x-4' : 'translate-x-0'}`} />
+            </button>
+          </div>
+        )}
+
+        {showCatchupToggle && (
+          <div className="flex items-start justify-between gap-4 p-3 rounded-lg bg-surface-2 border border-border">
+            <div>
+              <div className="text-sm font-medium text-primary">Catch Up</div>
+              <p className="text-xs text-muted mt-0.5 leading-relaxed">
+                Sets a higher weekly amount to cover the full budgeted amount by the end of the {selectedPeriod === 'monthly' ? 'month' : selectedPeriod === 'quarterly' ? 'quarter' : 'year'}.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={catchUp}
+              onClick={() => setCatchUp((v) => !v)}
+              className={`relative shrink-0 mt-0.5 w-10 h-6 rounded-full transition-colors focus:outline-none ${catchUp ? 'bg-accent' : 'bg-surface-3'}`}
+            >
+              <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${catchUp ? 'translate-x-4' : 'translate-x-0'}`} />
             </button>
           </div>
         )}
