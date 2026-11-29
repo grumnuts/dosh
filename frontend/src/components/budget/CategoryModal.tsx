@@ -11,6 +11,8 @@ import { budgetApi, BudgetCategory, CategoryInput } from '../../api/budget'
 import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
+import { BalanceBreakdown } from './BalanceBreakdown'
+import { formatMoney } from '../ui/AmountDisplay'
 import { Account } from '../../api/accounts'
 
 const schema = z.object({
@@ -104,6 +106,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
   const [coverOpen, setCoverOpen] = useState(false)
   const [sweepOpen, setSweepOpen] = useState(false)
   const [rollForwardOpen, setRollForwardOpen] = useState(false)
+  const [breakdownOpen, setBreakdownOpen] = useState(false)
 
   const undoRollover = useMutation({
     mutationFn: () => budgetApi.undoRollover(fullCategory!.rolloverIdOut!),
@@ -118,6 +121,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
 
   useEffect(() => {
     if (open) {
+      setBreakdownOpen(false)
       setSelectedGroupId(groupId)
       if (category) {
         setCatchUp(category.catchUp)
@@ -178,6 +182,29 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
     <Modal open={open} onClose={onClose} title={isEdit ? 'Edit Category' : (isInvestmentGroup ? 'Add Investment' : 'Add Category')}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <p className="text-xs text-muted">Group: {groupName}</p>
+
+        {isEdit && fullCategory && (
+          <div className="sm:hidden rounded-lg bg-surface-2 px-3 py-2">
+            <button
+              type="button"
+              onClick={() => setBreakdownOpen((v) => !v)}
+              className="flex w-full items-center justify-between text-sm"
+            >
+              <span className="text-muted">Balance</span>
+              <span className="flex items-center gap-2">
+                <span className={`font-mono tabular-nums ${fullCategory.balance < 0 ? 'text-danger font-semibold' : 'text-primary'}`}>
+                  {formatMoney(fullCategory.balance)}
+                </span>
+                <span className="text-xs text-muted">{breakdownOpen ? '▴' : '▾'}</span>
+              </span>
+            </button>
+            {breakdownOpen && (
+              <div className="mt-2 border-t border-border pt-2">
+                <BalanceBreakdown cat={fullCategory} />
+              </div>
+            )}
+          </div>
+        )}
 
         {isAccountLinkedCategory ? (
           <div>

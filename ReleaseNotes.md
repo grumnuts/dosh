@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Enhancements
+- Budget: rollover tags now show the amount in both directions, e.g. **-$258.19 rolled in from wk of 15 Nov** (red) or **+$63.18 rolled forward**. Before, negative roll-ins had no tag.
+- Budget: hover over a category's balance (desktop) or tap **Balance** in the category editor (mobile) to see the full calculation: budgeted, spent, covers, sweeps and rollovers.
+
+### Bug Fixes
+- Budget API: `rolledOut` was reported as 0 when overspending was rolled forward. It now holds the signed amount, so the balance breakdown adds up.
+
 ---
 
 ## v1.17.0 — 2026-11-29

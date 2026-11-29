@@ -28,6 +28,7 @@ import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
 import { CategoryModal } from './CategoryModal'
+import { BalanceHover, formatSignedMoney, formatWeekOf } from './BalanceBreakdown'
 import { GroupModal } from './GroupModal'
 import { ConfirmModal } from '../ui/ConfirmModal'
 
@@ -167,7 +168,8 @@ function CategoryRow({
   const isCovered = cat.covers > 0 && !cat.isOverspent
   const isSwept = cat.sweeps > 0 && !cat.isOverspent
   const isRolledOut = cat.rolloverIdOut !== null
-  const isRolledIn = cat.rolledIn > 0
+  const isRolledIn = cat.rolledIn !== 0
+  const rolledInSource = cat.rolledInFrom.length === 1 ? ` from ${formatWeekOf(cat.rolledInFrom[0].sourceWeekStart)}` : ''
 
   const undoRollover = useMutation({
     mutationFn: () => budgetApi.undoRollover(cat.rolloverIdOut!),
@@ -251,10 +253,16 @@ function CategoryRow({
               <span className="text-xs text-transfer">swept</span>
             )}
             {isRolledOut && (
-              <span className="text-xs text-muted">rolled forward</span>
+              <span className="text-xs text-muted">
+                <span className="sm:hidden">rolled forward</span>
+                <span className="hidden sm:inline">{formatSignedMoney(cat.rolledOut)} rolled forward</span>
+              </span>
             )}
             {isRolledIn && (
-              <span className="text-xs text-accent-dim">+rollover</span>
+              <span className={`text-xs ${cat.rolledIn > 0 ? 'text-accent-dim' : 'text-danger'}`}>
+                <span className="sm:hidden">{cat.rolledIn > 0 ? '+' : '-'}rollover</span>
+                <span className="hidden sm:inline">{formatSignedMoney(cat.rolledIn)} rolled in{rolledInSource}</span>
+              </span>
             )}
           </div>
         </td>
@@ -279,7 +287,7 @@ function CategoryRow({
                   ? 'text-orange-400'
                   : 'text-primary'
           }>
-            {formatMoney(cat.balance)}
+            <BalanceHover cat={cat}>{formatMoney(cat.balance)}</BalanceHover>
           </span>
         </td>
         <td className="hidden sm:table-cell px-1.5 py-2.5">
