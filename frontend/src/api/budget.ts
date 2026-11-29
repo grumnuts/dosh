@@ -9,8 +9,11 @@ export interface BudgetCategory {
   weeklyEquivalent: number
   spent: number
   covers: number
+  coversGiven: number
   sweeps: number
+  sweepIns: number
   rolledIn: number
+  rolledInFrom: Array<{ amount: number; sourceWeekStart: string }>
   rolledOut: number
   rolloverIdOut: number | null
   balance: number
