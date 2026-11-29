@@ -192,32 +192,43 @@ export function BalanceBreakdown({ cat, pendingUndos = [], onToggleUndo }: Balan
   const struck = (pending: boolean) => (pending ? 'line-through opacity-50' : '')
   const balance = cat.balance - lines.filter((l) => isPending(l.undo)).reduce((sum, l) => sum + l.cents, 0)
 
+  // In the editor the breakdown matches the form's text size and gives each undo a
+  // finger-sized target; the column is reserved on every line so amounts stay aligned.
+  const editable = !!onToggleUndo
+  const undoSlot = 'flex h-9 w-9 -my-1 -mr-2 shrink-0 items-center justify-center'
+
   return (
-    <div className="text-xs font-mono tabular-nums">
+    <div className={`${editable ? 'text-sm' : 'text-xs'} font-mono tabular-nums`}>
       {lines.map((line) => {
         const pending = isPending(line.undo)
         return (
-          <div key={line.key} className="flex items-center justify-between gap-6 py-0.5">
+          <div key={line.key} className={`flex items-center justify-between gap-6 ${editable ? 'py-1' : 'py-0.5'}`}>
             <span className={`font-sans text-muted ${struck(pending)}`}>{line.label}</span>
             <span className="flex items-center gap-2">
               <span className={`${line.cents < 0 ? 'text-danger' : 'text-secondary'} ${struck(pending)}`}>{formatMoney(line.cents)}</span>
-              {onToggleUndo && line.undo && (
+              {editable && (line.undo ? (
                 <button
                   type="button"
                   title={pending ? `Keep: ${line.label}` : `Undo on save: ${line.label}`}
+                  aria-label={pending ? `Keep ${line.label}` : `Undo ${line.label} on save`}
                   onClick={() => onToggleUndo(line.undo!)}
-                  className="font-sans text-muted hover:text-primary transition-colors"
+                  className={`${undoSlot} rounded-md font-sans text-lg leading-none text-muted hover:text-primary hover:bg-surface-3 active:bg-surface-3 transition-colors`}
                 >
                   {pending ? '↺' : '×'}
                 </button>
-              )}
+              ) : (
+                <span className={undoSlot} />
+              ))}
             </span>
           </div>
         )
       })}
-      <div className="flex justify-between gap-6 border-t border-border mt-1 pt-1">
+      <div className={`flex items-center justify-between gap-6 border-t border-border mt-1 ${editable ? 'pt-2' : 'pt-1'}`}>
         <span className="font-sans text-primary">Balance</span>
-        <span className={balance < 0 ? 'text-danger font-semibold' : 'text-primary font-semibold'}>{formatMoney(balance)}</span>
+        <span className="flex items-center gap-2">
+          <span className={balance < 0 ? 'text-danger font-semibold' : 'text-primary font-semibold'}>{formatMoney(balance)}</span>
+          {editable && <span className="w-9 -mr-2 shrink-0" />}
+        </span>
       </div>
     </div>
   )
