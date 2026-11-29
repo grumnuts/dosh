@@ -120,18 +120,21 @@ export function CategoryDetailsModal({ open, onClose, cat, groupName, readonly, 
           </div>
         )}
 
-        {!readonly && (
-          <div className="flex justify-end gap-3 pt-2">
-            {pendingUndos.length > 0 && (
-              <Button type="button" onClick={() => applyUndos.mutate()} loading={applyUndos.isPending}>
-                Save
-              </Button>
-            )}
+        <div className="flex justify-end gap-3 pt-2">
+          {!readonly && pendingUndos.length > 0 && (
+            <Button type="button" onClick={() => applyUndos.mutate()} loading={applyUndos.isPending}>
+              Save
+            </Button>
+          )}
+          {!readonly && (
             <Button type="button" variant={pendingUndos.length > 0 ? 'outline' : 'primary'} onClick={onEdit}>
               Edit
             </Button>
-          </div>
-        )}
+          )}
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
       </div>
     </Modal>
   )
