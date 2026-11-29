@@ -11,6 +11,7 @@
 
 ### Bug Fixes
 - Budget API: `rolledOut` was reported as 0 when overspending was rolled forward. It now holds the signed amount, so the balance breakdown adds up.
+- Annual categories now reset in Week 1 of the new year instead of Week 2. The annual period now begins on the week the budget page labels Week 1, for both Sunday- and Monday-start weeks.
 
 ---
 
