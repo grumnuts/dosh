@@ -1,5 +1,5 @@
 import { getDb } from '../db/client'
-import { getPeriodBoundaries, weeklyEquivalent, parseDate, toDateString, getWeekStart, currentWeekStart, getISOWeekYear, getISOWeekOneStart } from '../utils/dates'
+import { getPeriodBoundaries, weeklyEquivalent, parseDate, toDateString, getWeekStart, currentWeekStart, getBudgetWeekYear, getISOWeekOneStart } from '../utils/dates'
 
 function getWeekStartsOn(): 0 | 1 {
   const db = getDb()
@@ -43,22 +43,7 @@ function catchUpWeeklyEquivalent(
   const msPerWeek = 7 * msPerDay
   const currentWeekMs = parseDate(weekStart).getTime()
 
-  // Determine the period boundaries. For annual periods, the transition week
-  // (straddles Dec/Jan) uses the new year so the calc resets to static.
-  let periodStart: string
-  let periodEnd: string
-  if (period === 'annually') {
-    const year = getISOWeekYear(parseDate(weekStart))
-    periodStart = toDateString(getISOWeekOneStart(year, weekStartsOn))
-    const nextStart = getISOWeekOneStart(year + 1, weekStartsOn)
-    const periodEndDate = new Date(nextStart)
-    periodEndDate.setUTCDate(periodEndDate.getUTCDate() - 1)
-    periodEnd = toDateString(periodEndDate)
-  } else {
-    const bounds = getPeriodBoundaries(weekStart, period, weekStartsOn)
-    periodStart = bounds.start
-    periodEnd = bounds.end
-  }
+  const { start: periodStart, end: periodEnd } = getPeriodBoundaries(weekStart, period, weekStartsOn)
 
   // Find the most recent budget change at or before this week
   const latestChange = db
@@ -72,7 +57,7 @@ function catchUpWeeklyEquivalent(
   // If no history, or the latest change predates this period, use the static rate
   if (!latestChange || latestChange.effective_from < periodStart) {
     if (period === 'annually') {
-      const year = parseInt(periodStart.slice(0, 4))
+      const year = getBudgetWeekYear(parseDate(weekStart), weekStartsOn)
       const { totalWeeks } = getAnnualWeekRange(year, weekStartsOn)
       return Math.ceil(budgetedAmount / totalWeeks)
     }
@@ -85,7 +70,7 @@ function catchUpWeeklyEquivalent(
 
   let weeksFromChange: number
   if (period === 'annually') {
-    const year = parseInt(periodStart.slice(0, 4))
+    const year = getBudgetWeekYear(parseDate(weekStart), weekStartsOn)
     const { lastWeekMs } = getAnnualWeekRange(year, weekStartsOn)
     weeksFromChange = Math.floor((lastWeekMs - changeWeekMs) / msPerWeek) + 1
   } else {
