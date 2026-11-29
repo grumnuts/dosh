@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Enhancements
+- Budget (mobile): expense categories show **Spent** and **Balance** instead of Weekly and Balance. Weekly is still shown on wider screens and in the weekly allocation total.
+
 ---
 
 ## v1.17.0 — 2026-11-29

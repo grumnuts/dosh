@@ -261,10 +261,10 @@ function CategoryRow({
         <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm text-secondary tabular-nums hidden md:table-cell">
           {formatMoney(cat.budgetedAmount)}
         </td>
-        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm text-secondary tabular-nums">
+        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm text-secondary tabular-nums hidden sm:table-cell">
           {formatMoney(cat.weeklyEquivalent)}
         </td>
-        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm tabular-nums hidden sm:table-cell">
+        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm tabular-nums">
           <span className={cat.spent > cat.budgetedAmount ? 'text-danger' : 'text-secondary'}>
             {formatMoney(cat.spent)}
           </span>
@@ -495,10 +495,10 @@ function GroupSection({
           </div>
         </td>
         <td className="hidden md:table-cell" />
-        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs text-muted tabular-nums">
+        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs text-muted tabular-nums hidden sm:table-cell">
           {formatMoney(groupWeekly)}
         </td>
-        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs text-muted tabular-nums hidden sm:table-cell">
+        <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs text-muted tabular-nums">
           {formatMoney(groupSpent)}
         </td>
         <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs tabular-nums">
@@ -1176,8 +1176,8 @@ export function BudgetTable({ data, accounts }: BudgetTableProps) {
                 <th className="px-2 py-3 hidden md:table-cell w-6" />
                 <th className="px-2 py-3 text-left font-medium relative" style={{ width: widths.category }}>Category<ResizeHandle onMouseDown={(e) => onResizeStart('category', e)} /></th>
                 <th className="px-1.5 sm:px-2 py-3 text-right font-medium hidden md:table-cell relative" style={{ width: widths.budgeted }}>Budgeted<ResizeHandle onMouseDown={(e) => onResizeStart('budgeted', e)} /></th>
-                <th className="px-1.5 sm:px-2 py-3 text-right font-medium relative" style={{ width: widths.weekly }}>Weekly<ResizeHandle onMouseDown={(e) => onResizeStart('weekly', e)} /></th>
-                <th className="px-1.5 sm:px-2 py-3 text-right font-medium relative hidden sm:table-cell" style={{ width: widths.spent }}>Spent<ResizeHandle onMouseDown={(e) => onResizeStart('spent', e)} /></th>
+                <th className="px-1.5 sm:px-2 py-3 text-right font-medium relative hidden sm:table-cell" style={{ width: widths.weekly }}>Weekly<ResizeHandle onMouseDown={(e) => onResizeStart('weekly', e)} /></th>
+                <th className="px-1.5 sm:px-2 py-3 text-right font-medium relative" style={{ width: widths.spent }}>Spent<ResizeHandle onMouseDown={(e) => onResizeStart('spent', e)} /></th>
                 <th className="px-1.5 sm:px-2 py-3 text-right font-medium relative" style={{ width: widths.balance }}>Balance<ResizeHandle onMouseDown={(e) => onResizeStart('balance', e)} /></th>
                 <th className="hidden sm:table-cell px-1.5 py-3 sm:w-16">
                   {!isReadonly && (
