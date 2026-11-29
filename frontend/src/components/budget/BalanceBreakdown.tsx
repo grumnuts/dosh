@@ -42,13 +42,21 @@ export function RollForwardIcon({ size = 15 }: { size?: number }) {
   )
 }
 
-// Status icons: good = green, bad = red, neutral = blue. Action buttons follow the state
-// they act on: Cover (overspent) red, Sweep (money left over) green, Roll Forward blue.
-const STATUS_COLOURS: Record<'good' | 'bad' | 'neutral', string> = {
-  good: 'text-accent',
-  bad: 'text-danger',
-  neutral: 'text-blue-400',
+export function RolledInIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 3h4a5 5 0 0 1 5 5v5" />
+      <path d="M12 22l-6-9h12z" fill="currentColor" />
+      <path d="M5 22h14" />
+    </svg>
+  )
 }
+
+// Status icons: the icon shows which way the money moved (in, out, rolled in, rolled
+// forward); the colour shows whether it was excess money (green) or overspending (red).
+// Action buttons follow the state they act on: Cover red, Sweep green, Roll Forward blue.
+const EXCESS = 'text-accent'
+const OVERSPEND = 'text-danger'
 
 export const ACTION_BUTTON_CLASS = 'text-blue-400 hover:text-blue-300 transition-colors'
 export const COVER_BUTTON_CLASS = 'text-danger hover:text-danger/70 transition-colors'
@@ -87,7 +95,7 @@ function adjustmentLabel(a: BalanceAdjustment): string {
 
 // ─── Row badges ──────────────────────────────────────────────────────────────
 
-/** One small icon per kind of balance adjustment, coloured green (good), red (bad) or blue (neutral). */
+/** One small icon per kind of balance adjustment: green for excess money, red for overspending. */
 export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
   const byKind = (kind: BalanceAdjustment['kind']) => cat.adjustments.filter((a) => a.kind === kind)
   const describe = (items: BalanceAdjustment[]) =>
@@ -95,10 +103,10 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
   const rolledIn = cat.rolledInFrom.reduce((sum, r) => sum + r.amount, 0)
 
   const badges = [
-    { key: 'covered', items: byKind('covered'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.bad },
-    { key: 'covering', items: byKind('covering'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.neutral },
-    { key: 'sweptIn', items: byKind('sweptIn'), icon: <CoverIcon size={12} />, colour: STATUS_COLOURS.good },
-    { key: 'sweptOut', items: byKind('sweptOut'), icon: <SweepIcon size={12} />, colour: STATUS_COLOURS.neutral },
+    { key: 'covered', items: byKind('covered'), icon: <CoverIcon size={12} />, colour: OVERSPEND },
+    { key: 'covering', items: byKind('covering'), icon: <SweepIcon size={12} />, colour: OVERSPEND },
+    { key: 'sweptIn', items: byKind('sweptIn'), icon: <CoverIcon size={12} />, colour: EXCESS },
+    { key: 'sweptOut', items: byKind('sweptOut'), icon: <SweepIcon size={12} />, colour: EXCESS },
   ]
     .filter((b) => b.items.length > 0)
     .map((b) => ({ key: b.key, icon: b.icon, colour: b.colour, title: describe(b.items) }))
@@ -106,8 +114,8 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
   if (rolledIn !== 0) {
     badges.push({
       key: 'rolledIn',
-      icon: <RollForwardIcon size={12} />,
-      colour: rolledIn > 0 ? STATUS_COLOURS.good : STATUS_COLOURS.bad,
+      icon: <RolledInIcon size={12} />,
+      colour: rolledIn > 0 ? EXCESS : OVERSPEND,
       title: cat.rolledInFrom.map((r) => `Rolled in from ${formatWeekOf(r.sourceWeekStart)} (${formatMoney(r.amount)})`).join('\n'),
     })
   }
@@ -115,7 +123,7 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
     badges.push({
       key: 'rolledOut',
       icon: <RollForwardIcon size={12} />,
-      colour: STATUS_COLOURS.neutral,
+      colour: cat.rolledOut > 0 ? EXCESS : OVERSPEND,
       title: `Rolled forward to next period (${formatMoney(cat.rolledOut)})`,
     })
   }
