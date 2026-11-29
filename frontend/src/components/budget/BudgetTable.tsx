@@ -183,15 +183,6 @@ function CategoryRow({
                   <CoverIcon />
                 </button>
               )}
-              {!isRolledOut && cat.balance !== 0 && (
-                <button
-                  title={cat.isOverspent ? 'Roll overspending forward to next period' : 'Roll balance forward to next period'}
-                  onClick={(e) => { e.stopPropagation(); setRollForwardOpen(true) }}
-                  className={ACTION_BUTTON_CLASS}
-                >
-                  <RollForwardIcon />
-                </button>
-              )}
               {!isRolledOut && cat.balance > 0 && (
                 <button
                   title="Sweep unspent balance"
@@ -199,6 +190,15 @@ function CategoryRow({
                   className={ACTION_BUTTON_CLASS}
                 >
                   <SweepIcon />
+                </button>
+              )}
+              {!isRolledOut && cat.balance !== 0 && (
+                <button
+                  title={cat.isOverspent ? 'Roll overspending forward to next period' : 'Roll balance forward to next period'}
+                  onClick={(e) => { e.stopPropagation(); setRollForwardOpen(true) }}
+                  className={ACTION_BUTTON_CLASS}
+                >
+                  <RollForwardIcon />
                 </button>
               )}
             </div>
