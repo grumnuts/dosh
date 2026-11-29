@@ -122,6 +122,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
   const showCoverButton = isEdit && category?.isOverspent && !!fullCategory && !!transactionalAccounts?.length
   const showSweepButton = isEdit && !category?.isOverspent && !!fullCategory && (fullCategory.balance > 0) && !!transactionalAccounts?.length
   const isRolledOut = fullCategory?.rolloverIdOut !== null && fullCategory?.rolloverIdOut !== undefined
+  const showGroupSelect = isEdit && !isAccountLinkedCategory && !isInvestmentGroup && moveableGroups.length > 1
   const showRollForwardButton = isEdit && !!fullCategory && fullCategory.balance !== 0 && !isRolledOut && !isIncomeGroup && !isAccountLinkedCategory && !isInvestmentGroup
 
   useEffect(() => {
@@ -185,7 +186,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
   return (
     <Modal open={open} onClose={onClose} title={isEdit ? 'Edit Category' : (isInvestmentGroup ? 'Add Investment' : 'Add Category')}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <p className="text-xs text-muted">Group: {groupName}</p>
+        {!showGroupSelect && <p className="text-xs text-muted">Group: {groupName}</p>}
 
         {isEdit && fullCategory && (
           <div className="rounded-lg bg-surface-2 px-3 py-2">
@@ -207,7 +208,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
           <Input label="Name" {...register('name')} error={errors.name?.message} />
         )}
 
-        {isEdit && !isAccountLinkedCategory && !isInvestmentGroup && moveableGroups.length > 1 && (
+        {showGroupSelect && (
           <Select
             label="Group"
             value={selectedGroupId}
