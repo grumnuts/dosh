@@ -28,6 +28,7 @@ import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
 import { CategoryModal } from './CategoryModal'
+import { CategoryDetailsModal } from './CategoryDetailsModal'
 import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon, ACTION_BUTTON_CLASS, COVER_BUTTON_CLASS, SWEEP_BUTTON_CLASS } from './BalanceBreakdown'
 import { GroupModal } from './GroupModal'
 
@@ -120,6 +121,7 @@ function CategoryRow({
   const [coverOpen, setCoverOpen] = useState(false)
   const [sweepOpen, setSweepOpen] = useState(false)
   const [rollForwardOpen, setRollForwardOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const transactionalAccounts = accounts
   const isRolledOut = cat.rolloverIdOut !== null
@@ -129,8 +131,8 @@ function CategoryRow({
       <tr
         ref={rowRef}
         style={rowStyle}
-        className={`border-b border-border/50 hover:bg-surface-2/50 group ${isReadonly ? '' : 'cursor-pointer'}`}
-        onClick={isReadonly ? undefined : () => setEditOpen(true)}
+        className="border-b border-border/50 hover:bg-surface-2/50 group cursor-pointer"
+        onClick={() => setDetailsOpen(true)}
       >
         <td className="px-2 py-2.5 hidden md:table-cell w-6">
           {!isReadonly && <GripHandle listeners={dragListeners} attributes={dragAttributes} />}
@@ -206,6 +208,17 @@ function CategoryRow({
         </td>
       </tr>
 
+      <CategoryDetailsModal
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        cat={cat}
+        groupName={groupName}
+        readonly={isReadonly}
+        onEdit={() => { setDetailsOpen(false); setEditOpen(true) }}
+        onCover={() => setCoverOpen(true)}
+        onSweep={() => setSweepOpen(true)}
+        onRollForward={() => setRollForwardOpen(true)}
+      />
       {coverOpen && (
         <CoverModal
           open={coverOpen}
@@ -244,8 +257,6 @@ function CategoryRow({
         groupName={groupName}
         weekStart={weekStart}
         category={cat}
-        fullCategory={cat}
-        transactionalAccounts={transactionalAccounts}
       />
     </>
   )
