@@ -1,5 +1,25 @@
 # Release Notes
 
+## Unreleased
+
+---
+
+## v1.17.0 — 2026-11-29
+
+### New Features
+- Rules: new **Transaction Type → Transfer** action converts matching transactions into transfers on create, edit, CSV import and when running rules; category, splits and investment details are cleared so they no longer affect the budget.
+- Budget: the add menu now includes **Add Income Group**, and the category group picker lists income groups alongside spending groups.
+
+### Bug Fixes
+- Rules: conflict detection no longer blocks unrelated rules (e.g. "contains Coles" vs "contains Direct Debit") or rules that only set the same value.
+- Rules: renaming, regrouping or enabling/disabling a rule is no longer blocked by an existing overlap, fixing the Rules page toggle silently failing.
+
+### Enhancements
+- Rules: a more specific rule (e.g. "description is Apple and amount is 23.99") can now override a general one (e.g. "description contains Apple") and always takes priority, regardless of group or creation order.
+- Rules: rules run in group order then rule order; disabled rules are ignored for conflicts; genuine conflicts show a clearer message with a **Save anyway** option.
+
+---
+
 ## v1.16.6 — 2026-11-22
 
 ### Bug Fixes
