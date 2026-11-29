@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Enhancements
+- Budget: the category details view now lists the transactions counted towards that category for its current period (e.g. this week for weekly categories, this month for monthly). Split transactions show only the portion allocated to the category.
+- Budget: the category details **Edit** button now uses a light orange fill so it no longer reads as dark red, and the breakdown and transaction panels are wider on mobile.
+
 ---
 
 ## v1.17.0 — 2026-11-29

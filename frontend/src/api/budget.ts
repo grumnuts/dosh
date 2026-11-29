@@ -23,6 +23,8 @@ export interface BudgetCategory {
   catchUp: boolean
   isInvestment: boolean
     isUnlisted: boolean
+  periodStart: string
+  periodEnd: string
   adjustments: BalanceAdjustment[]
 }
 

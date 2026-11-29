@@ -129,6 +129,8 @@ interface BudgetCategory {
   sortOrder: number
   catchUp: boolean
   isInvestment: boolean
+  periodStart: string
+  periodEnd: string
   adjustments: BalanceAdjustment[]
 }
 
@@ -612,6 +614,8 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
         catchUp: cat.catch_up === 1,
         isInvestment: cat.is_investment === 1,
           isUnlisted: cat.is_unlisted === 1,
+        periodStart: boundsMap.get(cat.id)!.start,
+        periodEnd: boundsMap.get(cat.id)!.end,
         adjustments: adjustmentsMap.get(cat.id) ?? [],
       }
     })

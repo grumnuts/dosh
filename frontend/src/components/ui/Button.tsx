@@ -22,7 +22,7 @@ export function Button({
     primary: 'bg-accent-muted text-accent border border-accent-dim hover:bg-accent hover:text-bg',
     ghost: 'text-secondary hover:bg-surface-2 hover:text-primary',
     danger: 'bg-danger-muted text-danger border border-danger-dim hover:bg-danger hover:text-bg',
-    warning: 'bg-orange-950 text-orange-400 border border-orange-500 hover:bg-orange-400 hover:text-bg',
+    warning: 'bg-orange-400 text-orange-950 border border-orange-700 hover:bg-orange-300',
     outline: 'border border-border text-primary hover:bg-surface-2',
   }
 
