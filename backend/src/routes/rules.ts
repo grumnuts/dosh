@@ -23,6 +23,7 @@ const ruleBodySchema = z.object({
   isEnabled: z.boolean().default(true),
   conditions: z.array(conditionSchema).min(1),
   actions: z.array(actionSchema).min(1),
+  force: z.boolean().default(false),
 })
 
 export async function ruleRoutes(app: FastifyInstance): Promise<void> {
@@ -228,9 +229,11 @@ export async function ruleRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'Group not found' })
     }
 
-    const conflict = checkConflict(null, conditions, conditionLogic as ConditionLogic, actions.map((a) => a.field), db)
+    const conflict = body.data.force || !isEnabled
+      ? null
+      : checkConflict(null, conditions, conditionLogic as ConditionLogic, actions, db)
     if (conflict) {
-      return reply.code(409).send({ error: `Conflicts with rule "${conflict.name}"`, conflictingRuleId: conflict.id })
+      return reply.code(409).send({ error: `Overlaps with rule "${conflict.name}", which sets the same field to a different value. Make one rule more specific, or save anyway (later rules win).`, conflictingRuleId: conflict.id })
     }
 
     const now = new Date().toISOString()
@@ -280,15 +283,31 @@ export async function ruleRoutes(app: FastifyInstance): Promise<void> {
 
     const { name, groupId, conditionLogic, isEnabled, conditions, actions } = body.data
 
-    const conflict = checkConflict(
+    // Only re-check when the matching behaviour changed — renaming, regrouping or
+    // toggling a rule shouldn't be blocked by an overlap that already existed.
+    const existing = db.prepare(`SELECT condition_logic FROM rules WHERE id = ?`).get(id) as { condition_logic: string }
+    const existingConds = db
+      .prepare(`SELECT field, operator, value FROM rule_conditions WHERE rule_id = ? ORDER BY id`)
+      .all(id) as Array<{ field: string; operator: string; value: string }>
+    const existingActions = db
+      .prepare(`SELECT field, value FROM rule_actions WHERE rule_id = ? ORDER BY id`)
+      .all(id) as Array<{ field: string; value: string }>
+    const matchingUnchanged =
+      existing.condition_logic === conditionLogic &&
+      JSON.stringify(existingConds.map((c) => [c.field, c.operator, c.value])) ===
+        JSON.stringify(conditions.map((c) => [c.field, c.operator, c.value])) &&
+      JSON.stringify(existingActions.map((a) => [a.field, a.value])) ===
+        JSON.stringify(actions.map((a) => [a.field, a.value]))
+
+    const conflict = body.data.force || !isEnabled || matchingUnchanged ? null : checkConflict(
       parseInt(id, 10),
       conditions,
       conditionLogic as ConditionLogic,
-      actions.map((a) => a.field),
+      actions,
       db,
     )
     if (conflict) {
-      return reply.code(409).send({ error: `Conflicts with rule "${conflict.name}"`, conflictingRuleId: conflict.id })
+      return reply.code(409).send({ error: `Overlaps with rule "${conflict.name}", which sets the same field to a different value. Make one rule more specific, or save anyway (later rules win).`, conflictingRuleId: conflict.id })
     }
 
     const now = new Date().toISOString()

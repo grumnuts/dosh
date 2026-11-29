@@ -365,10 +365,12 @@ export function RuleModal({ open, onClose, rule, defaultGroupId, groups }: Props
   const [conditions, setConditions] = useState<ConditionRow[]>([defaultCondition()])
   const [actions, setActions] = useState<ActionRow[]>([defaultAction()])
   const [error, setError] = useState<string | null>(null)
+  const [hasConflict, setHasConflict] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setError(null)
+    setHasConflict(false)
     if (rule) {
       setName(rule.name)
       setGroupId(String(rule.group_id))
@@ -386,8 +388,10 @@ export function RuleModal({ open, onClose, rule, defaultGroupId, groups }: Props
     }
   }, [open, rule, defaultGroupId, groups])
 
+  useEffect(() => { setHasConflict(false) }, [conditions, actions, conditionLogic])
+
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (force: boolean) => {
       const input = {
         name: name.trim(),
         groupId: parseInt(groupId, 10),
@@ -395,6 +399,7 @@ export function RuleModal({ open, onClose, rule, defaultGroupId, groups }: Props
         isEnabled,
         conditions,
         actions,
+        force,
       }
       if (isEdit) await rulesApi.update(rule!.id, input)
       else await rulesApi.create(input)
@@ -405,6 +410,7 @@ export function RuleModal({ open, onClose, rule, defaultGroupId, groups }: Props
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
+      setHasConflict(err instanceof ApiError && err.status === 409)
     },
   })
 
@@ -583,9 +589,15 @@ export function RuleModal({ open, onClose, rule, defaultGroupId, groups }: Props
           )}
           <div className="flex-1" />
           <Button variant="ghost" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="button" disabled={!canSave} loading={mutation.isPending} onClick={() => mutation.mutate()}>
-            {isEdit ? 'Save' : 'Add rule'}
-          </Button>
+          {hasConflict ? (
+            <Button type="button" disabled={!canSave} loading={mutation.isPending} onClick={() => mutation.mutate(true)}>
+              Save anyway
+            </Button>
+          ) : (
+            <Button type="button" disabled={!canSave} loading={mutation.isPending} onClick={() => mutation.mutate(false)}>
+              {isEdit ? 'Save' : 'Add rule'}
+            </Button>
+          )}
         </div>
         <ConfirmModal
           open={confirmDelete}
