@@ -1,5 +1,5 @@
 import { getDb } from '../db/client'
-import { getPeriodBoundaries, weeklyEquivalent, parseDate, toDateString, getWeekStart, currentWeekStart, getISOWeekYear, getISOWeekOneStart } from '../utils/dates'
+import { getPeriodBoundaries, weeklyEquivalent, parseDate, toDateString, getWeekStart, currentWeekStart, getBudgetWeekYear, getISOWeekOneStart } from '../utils/dates'
 
 function getWeekStartsOn(): 0 | 1 {
   const db = getDb()
@@ -43,22 +43,7 @@ function catchUpWeeklyEquivalent(
   const msPerWeek = 7 * msPerDay
   const currentWeekMs = parseDate(weekStart).getTime()
 
-  // Determine the period boundaries. For annual periods, the transition week
-  // (straddles Dec/Jan) uses the new year so the calc resets to static.
-  let periodStart: string
-  let periodEnd: string
-  if (period === 'annually') {
-    const year = getISOWeekYear(parseDate(weekStart))
-    periodStart = toDateString(getISOWeekOneStart(year, weekStartsOn))
-    const nextStart = getISOWeekOneStart(year + 1, weekStartsOn)
-    const periodEndDate = new Date(nextStart)
-    periodEndDate.setUTCDate(periodEndDate.getUTCDate() - 1)
-    periodEnd = toDateString(periodEndDate)
-  } else {
-    const bounds = getPeriodBoundaries(weekStart, period, weekStartsOn)
-    periodStart = bounds.start
-    periodEnd = bounds.end
-  }
+  const { start: periodStart, end: periodEnd } = getPeriodBoundaries(weekStart, period, weekStartsOn)
 
   // Find the most recent budget change at or before this week
   const latestChange = db
@@ -72,7 +57,7 @@ function catchUpWeeklyEquivalent(
   // If no history, or the latest change predates this period, use the static rate
   if (!latestChange || latestChange.effective_from < periodStart) {
     if (period === 'annually') {
-      const year = parseInt(periodStart.slice(0, 4))
+      const year = getBudgetWeekYear(parseDate(weekStart), weekStartsOn)
       const { totalWeeks } = getAnnualWeekRange(year, weekStartsOn)
       return Math.ceil(budgetedAmount / totalWeeks)
     }
@@ -85,7 +70,7 @@ function catchUpWeeklyEquivalent(
 
   let weeksFromChange: number
   if (period === 'annually') {
-    const year = parseInt(periodStart.slice(0, 4))
+    const year = getBudgetWeekYear(parseDate(weekStart), weekStartsOn)
     const { lastWeekMs } = getAnnualWeekRange(year, weekStartsOn)
     weeksFromChange = Math.floor((lastWeekMs - changeWeekMs) / msPerWeek) + 1
   } else {
@@ -131,8 +116,11 @@ interface BudgetCategory {
   weeklyEquivalent: number
   spent: number
   covers: number
+  coversGiven: number
   sweeps: number
+  sweepIns: number
   rolledIn: number
+  rolledInFrom: Array<{ id: number; amount: number; sourceWeekStart: string }>
   rolledOut: number
   rolloverIdOut: number | null
   balance: number
@@ -141,8 +129,14 @@ interface BudgetCategory {
   sortOrder: number
   catchUp: boolean
   isInvestment: boolean
-  coveringCategories: Array<{ id: number; name: string; transactionId: number }>
-  sweepingCategories: Array<{ id: number; name: string; transactionId: number }>
+  adjustments: BalanceAdjustment[]
+}
+
+interface BalanceAdjustment {
+  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
+  amount: number
+  counterpart: string | null
+  undoTransactionId: number | null
 }
 
 interface IncomeCategory {
@@ -442,83 +436,81 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
 
   // --- Batch: fetch rollovers (balance rolled forward from/to this period) ---
   const rolledInMap = new Map<number, number>()
+  const rolledInFromMap = new Map<number, Array<{ id: number; amount: number; sourceWeekStart: string }>>()
   const rolledOutMap = new Map<number, number>()
-  const rolledOutBalanceMap = new Map<number, number>()
   const rolloverIdOutMap = new Map<number, number>()
   for (const { start, end, ids } of spentByPeriodKey.values()) {
     const ph = ids.map(() => '?').join(',')
     const inRows = db
       .prepare(
-        `SELECT category_id, COALESCE(SUM(amount), 0) AS total
+        `SELECT id, category_id, amount, source_week_start
          FROM budget_rollovers
          WHERE category_id IN (${ph}) AND dest_period_start >= ? AND dest_period_start <= ?
-         GROUP BY category_id`,
+         ORDER BY source_week_start`,
       )
-      .all(...ids, start, end) as Array<{ category_id: number; total: number }>
-    for (const r of inRows) rolledInMap.set(r.category_id, r.total)
+      .all(...ids, start, end) as Array<{ id: number; category_id: number; amount: number; source_week_start: string }>
+    for (const r of inRows) {
+      rolledInMap.set(r.category_id, (rolledInMap.get(r.category_id) ?? 0) + r.amount)
+      if (!rolledInFromMap.has(r.category_id)) rolledInFromMap.set(r.category_id, [])
+      rolledInFromMap.get(r.category_id)!.push({ id: r.id, amount: r.amount, sourceWeekStart: r.source_week_start })
+    }
 
     const outRows = db
       .prepare(
-        `SELECT category_id, COALESCE(SUM(amount), 0) AS signed_total,
-          COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) AS total,
+        `SELECT category_id, COALESCE(SUM(amount), 0) AS total,
           MIN(id) AS rollover_id
          FROM budget_rollovers
          WHERE category_id IN (${ph}) AND source_week_start >= ? AND source_week_start <= ?
          GROUP BY category_id`,
       )
-      .all(...ids, start, end) as Array<{ category_id: number; signed_total: number; total: number; rollover_id: number }>
+      .all(...ids, start, end) as Array<{ category_id: number; total: number; rollover_id: number }>
     for (const r of outRows) {
       rolledOutMap.set(r.category_id, r.total)
-      rolledOutBalanceMap.set(r.category_id, r.signed_total)
       rolloverIdOutMap.set(r.category_id, r.rollover_id)
     }
   }
 
-  const coveringCategoriesMap = new Map<number, Array<{ id: number; name: string; transactionId: number }>>()
+  // Individual cover/sweep legs with their counterpart, mirroring the balance terms above:
+  // covered = covers, covering = coversGiven, sweptOut = sweeps, sweptIn = sweepIns.
+  const adjustmentsMap = new Map<number, BalanceAdjustment[]>()
   for (const { start, end, ids } of spentByPeriodKey.values()) {
     const ph = ids.map(() => '?').join(',')
     const rows = db
       .prepare(
-        `SELECT source.category_id, source.id AS transaction_id,
-                target.category_id AS target_category_id, target_category.name AS target_name
-         FROM transactions source
-         JOIN transactions target ON target.id = source.transfer_pair_id
-         JOIN budget_categories target_category ON target_category.id = target.category_id
-         WHERE source.category_id IN (${ph})
-           AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) >= ? AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) <= ?
-           AND source.type = 'cover' AND source.amount < 0
-           AND target.category_id IS NOT NULL
-           AND source.category_id != target.category_id`,
+        `SELECT t.category_id, t.id, t.type, t.amount,
+                pair.id AS pair_id, pair.category_id AS pair_category_id,
+                CASE WHEN pair.category_id IS NOT NULL AND pair.category_id != t.category_id
+                  THEN pair_category.name ELSE pair_account.name END AS counterpart
+         FROM transactions t
+         LEFT JOIN transactions pair ON pair.id = t.transfer_pair_id
+           OR (t.transfer_pair_id IS NULL AND pair.transfer_pair_id = t.id)
+         LEFT JOIN budget_categories pair_category ON pair_category.id = pair.category_id
+         LEFT JOIN accounts pair_account ON pair_account.id = pair.account_id
+         WHERE t.category_id IN (${ph})
+           AND COALESCE(NULLIF(t.cover_week_start, ''), date(t.date, '-' || CAST(strftime('%w', t.date) AS INTEGER) || ' days')) >= ?
+           AND COALESCE(NULLIF(t.cover_week_start, ''), date(t.date, '-' || CAST(strftime('%w', t.date) AS INTEGER) || ' days')) <= ?
+           AND t.type IN ('cover', 'sweep')
+         ORDER BY t.date, t.id`,
       )
-      .all(...ids, start, end) as Array<{ category_id: number; transaction_id: number; target_category_id: number; target_name: string }>
-    for (const row of rows) {
-      const existing = coveringCategoriesMap.get(row.category_id) ?? []
-      existing.push({ id: row.target_category_id, name: row.target_name, transactionId: row.transaction_id })
-      coveringCategoriesMap.set(row.category_id, existing)
-    }
-  }
-
-  const sweepingCategoriesMap = new Map<number, Array<{ id: number; name: string; transactionId: number }>>()
-  for (const { start, end, ids } of spentByPeriodKey.values()) {
-    const ph = ids.map(() => '?').join(',')
-    const rows = db
-      .prepare(
-        `SELECT source.category_id, source.id AS transaction_id,
-                target.category_id AS target_category_id, target_category.name AS target_name
-         FROM transactions source
-         JOIN transactions target ON target.id = source.transfer_pair_id
-         JOIN budget_categories target_category ON target_category.id = target.category_id
-         WHERE source.category_id IN (${ph})
-           AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) >= ? AND COALESCE(source.cover_week_start, date(source.date, '-' || CAST(strftime('%w', source.date) AS INTEGER) || ' days')) <= ?
-           AND source.type = 'sweep' AND source.amount < 0
-           AND target.category_id IS NOT NULL
-           AND source.category_id != target.category_id`,
-      )
-      .all(...ids, start, end) as Array<{ category_id: number; transaction_id: number; target_category_id: number; target_name: string }>
-    for (const row of rows) {
-      const existing = sweepingCategoriesMap.get(row.category_id) ?? []
-      existing.push({ id: row.target_category_id, name: row.target_name, transactionId: row.transaction_id })
-      sweepingCategoriesMap.set(row.category_id, existing)
+      .all(...ids, start, end) as Array<{
+        category_id: number; id: number; type: string; amount: number
+        pair_id: number | null; pair_category_id: number | null; counterpart: string | null
+      }>
+    for (const r of rows) {
+      const betweenCategories = r.pair_category_id !== null && r.pair_category_id !== r.category_id
+      let kind: BalanceAdjustment['kind']
+      if (r.type === 'cover') {
+        if (r.amount > 0) kind = 'covered'
+        else if (betweenCategories) kind = 'covering'
+        else continue
+      } else {
+        kind = r.amount < 0 ? 'sweptOut' : 'sweptIn'
+      }
+      // Undo endpoints take the outgoing leg of the pair
+      const undoTransactionId = r.pair_id === null ? null : r.amount < 0 ? r.id : r.pair_id
+      const existing = adjustmentsMap.get(r.category_id) ?? []
+      existing.push({ kind, amount: Math.abs(r.amount), counterpart: r.counterpart, undoTransactionId })
+      adjustmentsMap.set(r.category_id, existing)
     }
   }
 
@@ -590,9 +582,8 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
       const sweepIns = sweepInsMap.get(cat.id) ?? 0
       const rolledIn = rolledInMap.get(cat.id) ?? 0
       const rolledOut = rolledOutMap.get(cat.id) ?? 0
-      const rolledOutForBalance = rolledOutBalanceMap.get(cat.id) ?? 0
       const rolloverIdOut = rolloverIdOutMap.get(cat.id) ?? null
-      const balance = budgetedAmount - spent + covers - sourceCovers - sweeps + sweepIns + rolledIn - rolledOutForBalance
+      const balance = budgetedAmount - spent + covers - sourceCovers - sweeps + sweepIns + rolledIn - rolledOut
       const weekly = cat.catch_up
         ? catchUpWeeklyEquivalent(cat.id, budgetedAmount, period, weekStart)
         : weeklyEquivalent(budgetedAmount, period)
@@ -607,8 +598,11 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
         weeklyEquivalent: weekly,
         spent,
         covers,
+        coversGiven: sourceCovers,
         sweeps,
+        sweepIns,
         rolledIn,
+        rolledInFrom: rolledInFromMap.get(cat.id) ?? [],
         rolledOut,
         rolloverIdOut,
         balance,
@@ -618,8 +612,7 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
         catchUp: cat.catch_up === 1,
         isInvestment: cat.is_investment === 1,
           isUnlisted: cat.is_unlisted === 1,
-        coveringCategories: coveringCategoriesMap.get(cat.id) ?? [],
-        sweepingCategories: sweepingCategoriesMap.get(cat.id) ?? [],
+        adjustments: adjustmentsMap.get(cat.id) ?? [],
       }
     })
 

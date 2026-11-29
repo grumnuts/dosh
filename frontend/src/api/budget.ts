@@ -9,8 +9,11 @@ export interface BudgetCategory {
   weeklyEquivalent: number
   spent: number
   covers: number
+  coversGiven: number
   sweeps: number
+  sweepIns: number
   rolledIn: number
+  rolledInFrom: Array<{ id: number; amount: number; sourceWeekStart: string }>
   rolledOut: number
   rolloverIdOut: number | null
   balance: number
@@ -20,8 +23,15 @@ export interface BudgetCategory {
   catchUp: boolean
   isInvestment: boolean
     isUnlisted: boolean
-  coveringCategories: Array<{ id: number; name: string; transactionId: number }>
-  sweepingCategories: Array<{ id: number; name: string; transactionId: number }>
+  adjustments: BalanceAdjustment[]
+}
+
+export interface BalanceAdjustment {
+  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
+  amount: number
+  counterpart: string | null
+  /** Outgoing leg to pass to undoCover/undoSweep; null for legacy moves with no paired transaction */
+  undoTransactionId: number | null
 }
 
 export interface BudgetGroup {

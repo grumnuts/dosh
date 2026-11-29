@@ -1,4 +1,4 @@
-import { FastifyInstance } from 'fastify'
+import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { getDb } from '../db/client'
 import { authenticate } from '../middleware/auth'
@@ -767,54 +767,46 @@ export async function budgetRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true })
   })
 
-  app.delete('/api/budget/cover/:id', { preHandler: authenticate }, async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const transactionId = parseInt(id, 10)
-    if (isNaN(transactionId)) return reply.code(400).send({ error: 'Invalid cover id' })
+  // Undo a cover or sweep by deleting both legs. Takes the outgoing (negative) leg, which
+  // works for moves between categories and to/from accounts alike.
+  const undoPairedMove = (type: 'cover' | 'sweep') =>
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { id } = request.params as { id: string }
+      const transactionId = parseInt(id, 10)
+      if (isNaN(transactionId)) return reply.code(400).send({ error: `Invalid ${type} id` })
 
-    const db = getDb()
-    const cover = db
-      .prepare(
-        `SELECT id, transfer_pair_id, category_id, amount
-         FROM transactions
-         WHERE id = ? AND type = 'cover' AND amount < 0`,
-      )
-      .get(transactionId) as { id: number; transfer_pair_id: number | null; category_id: number | null; amount: number } | undefined
+      const db = getDb()
+      const leg = db
+        .prepare(
+          `SELECT t.id, t.transfer_pair_id, t.amount, t.cover_week_start, bc.id AS category_id, bc.name AS category_name
+           FROM transactions t
+           LEFT JOIN budget_categories bc ON bc.id = t.category_id
+           WHERE t.id = ? AND t.type = ? AND t.amount < 0`,
+        )
+        .get(transactionId, type) as {
+          id: number; transfer_pair_id: number | null; amount: number; cover_week_start: string | null
+          category_id: number | null; category_name: string | null
+        } | undefined
 
-    if (!cover || !cover.transfer_pair_id || cover.category_id === null) {
-      return reply.code(404).send({ error: 'Category cover not found' })
+      if (!leg || !leg.transfer_pair_id) {
+        return reply.code(404).send({ error: `${type === 'cover' ? 'Cover' : 'Sweep'} not found` })
+      }
+
+      db.prepare('DELETE FROM transactions WHERE id IN (?, ?)').run(transactionId, leg.transfer_pair_id)
+
+      logAudit({
+        userId: request.user!.id,
+        username: request.user!.username,
+        eventType: type === 'cover' ? 'budget.cover_undone' : 'budget.sweep_undone',
+        entityType: 'budget_category',
+        entityId: leg.category_id ?? undefined,
+        details: { categoryName: leg.category_name, weekStart: leg.cover_week_start, amount: -leg.amount },
+        ipAddress: request.ip,
+      })
+
+      return reply.send({ ok: true })
     }
 
-    db.prepare('DELETE FROM transactions WHERE id IN (?, ?)').run(transactionId, cover.transfer_pair_id)
-    return reply.send({ ok: true })
-  })
-
-  app.delete('/api/budget/sweep/:id', { preHandler: authenticate }, async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const transactionId = parseInt(id, 10)
-    if (isNaN(transactionId)) return reply.code(400).send({ error: 'Invalid sweep id' })
-
-    const db = getDb()
-    const sweep = db
-      .prepare(
-        `SELECT id, transfer_pair_id, category_id, amount
-         FROM transactions
-         WHERE id = ? AND type = 'sweep' AND amount < 0`,
-      )
-      .get(transactionId) as { id: number; transfer_pair_id: number | null; category_id: number | null; amount: number } | undefined
-
-    if (!sweep || !sweep.transfer_pair_id || sweep.category_id === null) {
-      return reply.code(404).send({ error: 'Category sweep not found' })
-    }
-
-    const paired = db
-      .prepare('SELECT category_id, account_id FROM transactions WHERE id = ? AND type = \'sweep\'')
-      .get(sweep.transfer_pair_id) as { category_id: number | null; account_id: number } | undefined
-    if (!paired || paired.category_id === null || paired.account_id !== (db.prepare('SELECT account_id FROM transactions WHERE id = ?').get(transactionId) as { account_id: number }).account_id) {
-      return reply.code(404).send({ error: 'Category sweep not found' })
-    }
-
-    db.prepare('DELETE FROM transactions WHERE id IN (?, ?)').run(transactionId, sweep.transfer_pair_id)
-    return reply.send({ ok: true })
-  })
+  app.delete('/api/budget/cover/:id', { preHandler: authenticate }, undoPairedMove('cover'))
+  app.delete('/api/budget/sweep/:id', { preHandler: authenticate }, undoPairedMove('sweep'))
 }

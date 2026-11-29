@@ -30,6 +30,8 @@ export type AuditEventType =
   | 'budget.unspent_swept'
   | 'budget.balance_rolled_forward'
   | 'budget.rollover_undone'
+  | 'budget.cover_undone'
+  | 'budget.sweep_undone'
   | 'rule_group.created'
   | 'rule_group.updated'
   | 'rule_group.deleted'
