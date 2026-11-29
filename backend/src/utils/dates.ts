@@ -104,7 +104,7 @@ export function getPeriodBoundaries(
     }
 
     case 'annually': {
-      const year = getISOWeekYear(weekStart)
+      const year = getBudgetWeekYear(weekStart, weekStartsOn)
       const start = getISOWeekOneStart(year, weekStartsOn)
       const nextStart = getISOWeekOneStart(year + 1, weekStartsOn)
       const end = new Date(nextStart)
@@ -147,6 +147,18 @@ export function weeklyEquivalent(amountCents: number, period: string): number {
   }
 }
 
+/**
+ * Year a budget week belongs to, decided by the week's Thursday (matching the
+ * ISO-style week labels shown in the UI). A Sunday week start can't be passed
+ * to getISOWeekYear directly: ISO treats Sunday as the end of the prior week.
+ */
+export function getBudgetWeekYear(weekStart: Date, weekStartsOn: 0 | 1): number {
+  const thursday = new Date(weekStart)
+  thursday.setUTCDate(thursday.getUTCDate() + (weekStartsOn === 0 ? 4 : 3))
+  return thursday.getUTCFullYear()
+}
+
+/** First budget week-start of a year: the week whose Thursday falls in that year. */
 export function getISOWeekOneStart(year: number, weekStartsOn: 0 | 1): Date {
-  return getWeekStart(new Date(Date.UTC(year, 0, 4)), weekStartsOn)
+  return getWeekStart(new Date(Date.UTC(year, 0, weekStartsOn === 0 ? 3 : 4)), weekStartsOn)
 }
