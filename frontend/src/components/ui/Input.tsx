@@ -79,7 +79,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           ref={ref}
           id={inputId}
           rows={3}
-          className={`input-base resize-none ${error ? 'border-danger' : ''} ${className}`}
+          className={`input-base h-auto resize-y ${error ? 'border-danger' : ''} ${className}`}
           {...props}
         />
         {error && <p className="text-xs text-danger">{error}</p>}

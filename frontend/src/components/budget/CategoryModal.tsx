@@ -234,7 +234,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
           </Select>
         </div>
 
-        <Textarea label="Notes (optional)" {...register('notes')} rows={2} />
+        <Textarea label="Notes (optional)" {...register('notes')} />
 
         {!isAccountLinkedCategory && (
           <div className="flex items-start justify-between gap-4 p-3 rounded-lg bg-surface-2 border border-border">

@@ -4,6 +4,10 @@
 
 ### Enhancements
 - Budget: "Hidden category" is renamed **Archive category**. The row badge now reads *Archived*, and the Budget page toggle is **Show archived**. Behaviour is unchanged.
+- Budget: in the category editor, Catch Up now sits below Archive category so Notes is directly under the amount and period.
+
+### Bug Fixes
+- Notes fields (category and account editors) were stuck at one line high and scrolled instead of wrapping. They now show three lines and can be resized taller.
 
 ---
 
