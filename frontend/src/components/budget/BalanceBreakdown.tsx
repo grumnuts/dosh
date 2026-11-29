@@ -42,7 +42,8 @@ export function RollForwardIcon({ size = 15 }: { size?: number }) {
   )
 }
 
-// Status icons: good = green, bad = red, neutral = blue. Action buttons are always neutral.
+// Status icons: good = green, bad = red, neutral = blue. Action buttons are neutral,
+// except Cover, which only appears on overspent rows and so uses the bad colour.
 const STATUS_COLOURS: Record<'good' | 'bad' | 'neutral', string> = {
   good: 'text-accent',
   bad: 'text-danger',
@@ -50,6 +51,7 @@ const STATUS_COLOURS: Record<'good' | 'bad' | 'neutral', string> = {
 }
 
 export const ACTION_BUTTON_CLASS = 'text-blue-400 hover:text-blue-300 transition-colors'
+export const COVER_BUTTON_CLASS = 'text-danger hover:text-danger/70 transition-colors'
 
 // ─── Labels ──────────────────────────────────────────────────────────────────
 

@@ -28,7 +28,7 @@ import { CoverModal } from './CoverModal'
 import { SweepModal } from './SweepModal'
 import { RollForwardModal } from './RollForwardModal'
 import { CategoryModal } from './CategoryModal'
-import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon, ACTION_BUTTON_CLASS } from './BalanceBreakdown'
+import { BalanceHover, AdjustmentBadges, CoverIcon, SweepIcon, RollForwardIcon, ACTION_BUTTON_CLASS, COVER_BUTTON_CLASS } from './BalanceBreakdown'
 import { GroupModal } from './GroupModal'
 
 interface BudgetTableProps {
@@ -178,7 +178,7 @@ function CategoryRow({
                 <button
                   title="Cover overspend"
                   onClick={(e) => { e.stopPropagation(); setCoverOpen(true) }}
-                  className={ACTION_BUTTON_CLASS}
+                  className={COVER_BUTTON_CLASS}
                 >
                   <CoverIcon />
                 </button>

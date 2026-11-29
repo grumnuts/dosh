@@ -307,7 +307,7 @@ export function CategoryModal({ open, onClose, groupId, groupName, weekStart = '
             <div className="flex justify-center gap-2 sm:hidden">
               {showCoverButton && (
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setCoverOpen(true)}>
-                  <span className="text-blue-400"><CoverIcon size={14} /></span>
+                  <span className="text-danger"><CoverIcon size={14} /></span>
                   Cover
                 </Button>
               )}
