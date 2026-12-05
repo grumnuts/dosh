@@ -194,7 +194,7 @@ function CategoryRow({
                   <SweepIcon />
                 </button>
               )}
-              {!isRolledOut && cat.balance !== 0 && (
+              {cat.balance !== 0 && (
                 <button
                   title={cat.isOverspent ? 'Roll overspending forward to next period' : 'Roll balance forward to next period'}
                   onClick={(e) => { e.stopPropagation(); setRollForwardOpen(true) }}

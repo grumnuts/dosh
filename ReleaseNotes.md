@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Enhancements
+- Budget: a category can now be rolled forward more than once in the same period. Each roll forward adds to the period's existing rollover, so overspending (or leftover money) that builds up after an earlier roll forward can be rolled forward too.
+
 ---
 
 ## v1.17.0 — 2026-11-29
