@@ -67,7 +67,7 @@ export interface NetWorthData {
 
 export const reportsApi = {
   years: () => api.get<string[]>('/api/reports/years'),
-  firstMonth: () => api.get<{ month: string | null }>('/api/reports/first-month'),
+  budgetStart: () => api.get<{ month: string | null }>('/api/reports/budget-start'),
   spending: (year: string) => api.get<SpendingRow[]>(`/api/reports/spending?year=${year}`),
   income: (year: string) => api.get<IncomeRow[]>(`/api/reports/income?year=${year}`),
   overspend: (year: string) => api.get<OverspendRow[]>(`/api/reports/overspend?year=${year}`),

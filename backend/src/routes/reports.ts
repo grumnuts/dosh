@@ -17,17 +17,35 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     return reply.send(rows.map((r) => r.year))
   })
 
-  // GET /api/reports/first-month — month (YYYY-MM) of the earliest categorised transaction
-  app.get('/api/reports/first-month', { preHandler: authenticate }, async (_req, reply) => {
+  // GET /api/reports/budget-start — first month (YYYY-MM) where budgeting was in full swing:
+  // spending landed in at least half as many categories as the busiest month. This skips
+  // sparse early months such as a few transactions entered retrospectively.
+  app.get('/api/reports/budget-start', { preHandler: authenticate }, async (_req, reply) => {
     const db = getDb()
     const row = db
       .prepare(
-        `SELECT strftime('%Y-%m', MIN(date)) AS month FROM transactions
-         WHERE type = 'transaction'
-           AND (category_id IS NOT NULL OR id IN (SELECT transaction_id FROM transaction_splits WHERE category_id IS NOT NULL))`,
+        `WITH categorised AS (
+           SELECT t.date, t.category_id FROM transactions t
+           WHERE t.type = 'transaction' AND t.category_id IS NOT NULL
+           UNION ALL
+           SELECT t.date, ts.category_id FROM transaction_splits ts
+           JOIN transactions t ON t.id = ts.transaction_id
+           WHERE t.type = 'transaction' AND ts.category_id IS NOT NULL
+         ),
+         monthly AS (
+           SELECT strftime('%Y-%m', c.date) AS month, COUNT(DISTINCT c.category_id) AS categories
+           FROM categorised c
+           JOIN budget_categories bc ON bc.id = c.category_id
+           JOIN budget_groups bg ON bg.id = bc.group_id
+           WHERE bg.is_income = 0
+           GROUP BY month
+         )
+         SELECT month FROM monthly
+         WHERE categories * 2 >= (SELECT MAX(categories) FROM monthly)
+         ORDER BY month LIMIT 1`,
       )
-      .get() as { month: string | null }
-    return reply.send({ month: row.month })
+      .get() as { month: string } | undefined
+    return reply.send({ month: row?.month ?? null })
   })
 
   // GET /api/reports/spending?year=YYYY — category spending totals by month

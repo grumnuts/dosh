@@ -8,7 +8,7 @@
 - Budget: the category details **Edit** button now uses a light orange fill so it no longer reads as dark red, and the breakdown and transaction panels are wider on mobile.
 
 ### Bug Fixes
-- Reports: the Spending **Avg/wk** column now divides by the actual weeks covered, rather than by the ISO week number or a flat 52. In the first year of data, the average starts from the month of the first categorised transaction, so it's no longer understated when the budget started part way through a year. Later years use the full year.
+- Reports: the Spending **Avg/wk** column now divides by the actual weeks covered, rather than by the ISO week number or a flat 52. In the year budgeting started, the average counts from the first month in full swing: the first month with spending in at least half as many categories as the busiest month. A few transactions entered retrospectively no longer pull the start earlier, and the average is no longer understated when the budget started part way through a year. Later years use the full year.
 
 ---
 

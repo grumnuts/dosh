@@ -21,8 +21,8 @@ const DEFAULT_COL_WIDTHS = { category: 176, m01: 64, m02: 64, m03: 64, m04: 64, 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
- * The weekly average covers the whole year, except the first year of data, which starts from
- * the first categorised transaction's month. It runs up to today, or year end for past years.
+ * The weekly average covers the whole year, except the year budgeting started, which counts
+ * from the budget start month. It runs up to today, or year end for past years.
  * Returns the first included month index and the week count, or null when no part of the
  * year is covered.
  */
@@ -56,12 +56,12 @@ export function SpendingReport({ year }: Props) {
     queryKey: ['reports', 'spending', year],
     queryFn: () => reportsApi.spending(year),
   })
-  const { data: firstMonth } = useQuery({ queryKey: ['reports', 'first-month'], queryFn: reportsApi.firstMonth })
+  const { data: budgetStart } = useQuery({ queryKey: ['reports', 'budget-start'], queryFn: reportsApi.budgetStart })
 
   if (isLoading) return <div className="py-12 text-center text-secondary">Loading...</div>
   if (!data || data.length === 0) return <div className="py-12 text-center text-secondary">No spending data for {year}.</div>
 
-  const avgWindow = averagingWindow(parseInt(year, 10), firstMonth?.month ?? null)
+  const avgWindow = averagingWindow(parseInt(year, 10), budgetStart?.month ?? null)
   const weeklyAverage = (months: number[]) =>
     avgWindow ? formatMoney(Math.round(months.slice(avgWindow.firstMonthIdx).reduce((s, v) => s + v, 0) / avgWindow.weeks)) : '—'
   const averageTitle = avgWindow
