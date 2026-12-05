@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+---
+
+## v1.17.1 — 2026-12-05
+
 ### Enhancements
 - Budget: a category can now be rolled forward more than once in the same period. Each roll forward adds to the period's existing rollover, so overspending (or leftover money) that builds up after an earlier roll forward can be rolled forward too.
 - Budget: the category details view now lists the transactions counted towards that category for its current period (e.g. this week for weekly categories, this month for monthly). Split transactions show only the portion allocated to the category.
