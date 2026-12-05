@@ -12,7 +12,6 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { reportsApi } from '../../api/reports'
-import { settingsApi } from '../../api/settings'
 import { formatMoney } from '../ui/AmountDisplay'
 import { Select } from '../ui/Input'
 import { useResizableCols, ResizeHandle } from '../../hooks/useResizableCols'
@@ -22,9 +21,10 @@ const DEFAULT_COL_WIDTHS = { category: 176, m01: 64, m02: 64, m03: 64, m04: 64, 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
- * The weekly average only covers spending from the budget start month (setting, or the first
- * transaction's month) up to today, or to year end for past years. Returns the first included
- * month index and the week count, or null when no part of the year is covered.
+ * The weekly average covers the whole year, except the first year of data, which starts from
+ * the first categorised transaction's month. It runs up to today, or year end for past years.
+ * Returns the first included month index and the week count, or null when no part of the
+ * year is covered.
  */
 function averagingWindow(year: number, startMonth: string | null): { firstMonthIdx: number; weeks: number } | null {
   const today = new Date()
@@ -56,14 +56,12 @@ export function SpendingReport({ year }: Props) {
     queryKey: ['reports', 'spending', year],
     queryFn: () => reportsApi.spending(year),
   })
-  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get })
   const { data: firstMonth } = useQuery({ queryKey: ['reports', 'first-month'], queryFn: reportsApi.firstMonth })
 
   if (isLoading) return <div className="py-12 text-center text-secondary">Loading...</div>
   if (!data || data.length === 0) return <div className="py-12 text-center text-secondary">No spending data for {year}.</div>
 
-  const budgetStartMonth = settings?.budget_start_month || firstMonth?.month || null
-  const avgWindow = averagingWindow(parseInt(year, 10), budgetStartMonth)
+  const avgWindow = averagingWindow(parseInt(year, 10), firstMonth?.month ?? null)
   const weeklyAverage = (months: number[]) =>
     avgWindow ? formatMoney(Math.round(months.slice(avgWindow.firstMonthIdx).reduce((s, v) => s + v, 0) / avgWindow.weeks)) : '—'
   const averageTitle = avgWindow

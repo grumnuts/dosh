@@ -18,7 +18,6 @@ const settingSchemas: Record<string, z.ZodType<string>> = {
     'YYYY/DD/MM',
   ]),
   ai_api_token: z.string(),
-  budget_start_month: z.union([z.literal(''), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]),
 }
 
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {

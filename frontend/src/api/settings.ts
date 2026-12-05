@@ -5,7 +5,6 @@ export interface AppSettings {
   week_start_day: '0' | '1'
   date_format?: DateFormatOption
   ai_api_token?: string
-  budget_start_month?: string
 }
 
 export interface SystemInfo {
