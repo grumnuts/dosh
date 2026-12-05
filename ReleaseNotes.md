@@ -7,6 +7,9 @@
 - Budget: the category details view now lists the transactions counted towards that category for its current period (e.g. this week for weekly categories, this month for monthly). Split transactions show only the portion allocated to the category.
 - Budget: the category details **Edit** button now uses a light orange fill so it no longer reads as dark red, and the breakdown and transaction panels are wider on mobile.
 
+### Bug Fixes
+- Reports: the Spending **Avg/wk** column now divides by the actual weeks covered, rather than by the ISO week number or a flat 52. In the year budgeting started, the average counts from the first month in full swing: the first month with spending in at least half as many categories as the busiest month. A few transactions entered retrospectively no longer pull the start earlier, and the average is no longer understated when the budget started part way through a year. Later years use the full year.
+
 ---
 
 ## v1.17.0 — 2026-11-29

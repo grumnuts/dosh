@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { getISOWeek } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import {
   BarChart,
   Bar,
@@ -20,6 +20,24 @@ const DEFAULT_COL_WIDTHS = { category: 176, m01: 64, m02: 64, m03: 64, m04: 64, 
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
+/**
+ * The weekly average covers the whole year, except the year budgeting started, which counts
+ * from the budget start month. It runs up to today, or year end for past years.
+ * Returns the first included month index and the week count, or null when no part of the
+ * year is covered.
+ */
+function averagingWindow(year: number, startMonth: string | null): { firstMonthIdx: number; weeks: number } | null {
+  const today = new Date()
+  const yearStart = new Date(year, 0, 1)
+  const budgetStart = startMonth ? parseISO(`${startMonth}-01`) : yearStart
+  const from = budgetStart > yearStart ? budgetStart : yearStart
+  const yearEnd = new Date(year, 11, 31)
+  const to = yearEnd < today ? yearEnd : today
+  if (from.getFullYear() !== year || from > to) return null
+  const days = differenceInCalendarDays(to, from) + 1
+  return { firstMonthIdx: from.getMonth(), weeks: Math.max(1, days / 7) }
+}
+
 const GROUP_COLOURS = [
   '#4ade80', '#60a5fa', '#f472b6', '#fb923c', '#a78bfa',
   '#34d399', '#38bdf8', '#facc15', '#f87171', '#818cf8',
@@ -38,15 +56,17 @@ export function SpendingReport({ year }: Props) {
     queryKey: ['reports', 'spending', year],
     queryFn: () => reportsApi.spending(year),
   })
+  const { data: budgetStart } = useQuery({ queryKey: ['reports', 'budget-start'], queryFn: reportsApi.budgetStart })
 
   if (isLoading) return <div className="py-12 text-center text-secondary">Loading...</div>
   if (!data || data.length === 0) return <div className="py-12 text-center text-secondary">No spending data for {year}.</div>
 
-  const reportYear = parseInt(year, 10)
-  const currentYear = new Date().getFullYear()
-  const weeklyAverageDivisor = reportYear === currentYear
-    ? Math.max(1, getISOWeek(new Date()))
-    : reportYear < currentYear ? 52 : 1
+  const avgWindow = averagingWindow(parseInt(year, 10), budgetStart?.month ?? null)
+  const weeklyAverage = (months: number[]) =>
+    avgWindow ? formatMoney(Math.round(months.slice(avgWindow.firstMonthIdx).reduce((s, v) => s + v, 0) / avgWindow.weeks)) : '—'
+  const averageTitle = avgWindow
+    ? `Average per week from ${format(new Date(parseInt(year, 10), avgWindow.firstMonthIdx, 1), 'MMM yyyy')}`
+    : 'Outside the budget period'
 
   // Collect unique groups
   const groups = Array.from(new Map(
@@ -76,11 +96,12 @@ export function SpendingReport({ year }: Props) {
 
   const monthIdx = parseInt(selectedMonth, 10) - 1
   const filteredRows = Array.from(catMap.values())
-    .map((r) => ({ category: r.category, group: r.group, amount: r.months[monthIdx], total: r.months.reduce((s, v) => s + v, 0) }))
+    .map((r) => ({ category: r.category, group: r.group, months: r.months, amount: r.months[monthIdx] }))
     .filter((r) => r.amount > 0)
     .sort((a, b) => a.category.localeCompare(b.category, undefined, { sensitivity: 'base' }))
   const monthTotal = filteredRows.reduce((s, r) => s + r.amount, 0)
-  const filteredAnnualTotal = filteredRows.reduce((s, r) => s + r.total, 0)
+  const columnTotals = (rows: Array<{ months: number[] }>) =>
+    Array.from({ length: 12 }, (_, i) => rows.reduce((s, r) => s + r.months[i], 0))
 
   // When viewing a past year, default to month 12 if current defaultMonth has no data
   const hasDataForSelectedMonth = filteredRows.length > 0
@@ -131,7 +152,7 @@ export function SpendingReport({ year }: Props) {
               <tr className="text-left border-b border-border">
                 <th className="pb-2 pr-4 text-secondary font-medium">Category</th>
                 <th className="pb-2 text-right text-secondary font-medium">Amount</th>
-                <th className="pb-2 pl-3 text-right text-secondary font-medium">Avg/wk</th>
+                <th className="pb-2 pl-3 text-right text-secondary font-medium" title={averageTitle}>Avg/wk</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -139,7 +160,7 @@ export function SpendingReport({ year }: Props) {
                 <tr key={`${r.group}::${r.category}`} className="hover:bg-surface-2">
                   <td className="py-1.5 pr-4 text-primary">{r.category}</td>
                   <td className="py-1.5 text-right text-secondary tabular-nums">{formatMoney(r.amount)}</td>
-                  <td className="py-1.5 pl-3 text-right text-secondary tabular-nums">{formatMoney(Math.round(r.total / weeklyAverageDivisor))}</td>
+                  <td className="py-1.5 pl-3 text-right text-secondary tabular-nums">{weeklyAverage(r.months)}</td>
                 </tr>
               ))}
             </tbody>
@@ -147,7 +168,7 @@ export function SpendingReport({ year }: Props) {
               <tr className="border-t border-border font-semibold">
                 <td className="py-2 text-primary">Total</td>
                 <td className="py-2 text-right text-accent tabular-nums">{formatMoney(monthTotal)}</td>
-                <td className="py-2 pl-3 text-right text-accent tabular-nums">{formatMoney(Math.round(filteredAnnualTotal / weeklyAverageDivisor))}</td>
+                <td className="py-2 pl-3 text-right text-accent tabular-nums">{weeklyAverage(columnTotals(filteredRows))}</td>
               </tr>
             </tfoot>
           </table>
@@ -171,7 +192,7 @@ export function SpendingReport({ year }: Props) {
                 )
               })}
               <th className="pb-2 pl-2 text-right text-secondary font-medium relative" style={{ width: widths.total }}>Total<ResizeHandle onMouseDown={(e) => onResizeStart('total', e)} /></th>
-              <th className="pb-2 pl-2 text-right text-secondary font-medium relative" style={{ width: widths.weeklyAverage }}>Avg/wk<ResizeHandle onMouseDown={(e) => onResizeStart('weeklyAverage', e)} /></th>
+              <th className="pb-2 pl-2 text-right text-secondary font-medium relative" style={{ width: widths.weeklyAverage }} title={averageTitle}>Avg/wk<ResizeHandle onMouseDown={(e) => onResizeStart('weeklyAverage', e)} /></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -188,7 +209,7 @@ export function SpendingReport({ year }: Props) {
                       </td>
                     ))}
                     <td className="py-1.5 pl-2 text-right font-medium text-primary tabular-nums">{formatMoney(total)}</td>
-                    <td className="py-1.5 pl-2 text-right text-secondary tabular-nums">{formatMoney(Math.round(total / weeklyAverageDivisor))}</td>
+                    <td className="py-1.5 pl-2 text-right text-secondary tabular-nums">{weeklyAverage(r.months)}</td>
                   </tr>
                 )
               })}
@@ -208,7 +229,7 @@ export function SpendingReport({ year }: Props) {
                 {formatMoney(Array.from(catMap.values()).reduce((s, r) => s + r.months.reduce((a, v) => a + v, 0), 0))}
               </td>
               <td className="py-2 pl-2 text-right text-accent tabular-nums">
-                {formatMoney(Math.round(Array.from(catMap.values()).reduce((s, r) => s + r.months.reduce((a, v) => a + v, 0), 0) / weeklyAverageDivisor))}
+                {weeklyAverage(columnTotals(Array.from(catMap.values())))}
               </td>
             </tr>
           </tfoot>
