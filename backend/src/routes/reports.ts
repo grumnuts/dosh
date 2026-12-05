@@ -17,6 +17,19 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     return reply.send(rows.map((r) => r.year))
   })
 
+  // GET /api/reports/first-month — month (YYYY-MM) of the earliest categorised transaction
+  app.get('/api/reports/first-month', { preHandler: authenticate }, async (_req, reply) => {
+    const db = getDb()
+    const row = db
+      .prepare(
+        `SELECT strftime('%Y-%m', MIN(date)) AS month FROM transactions
+         WHERE type = 'transaction'
+           AND (category_id IS NOT NULL OR id IN (SELECT transaction_id FROM transaction_splits WHERE category_id IS NOT NULL))`,
+      )
+      .get() as { month: string | null }
+    return reply.send({ month: row.month })
+  })
+
   // GET /api/reports/spending?year=YYYY — category spending totals by month
   app.get('/api/reports/spending', { preHandler: authenticate }, async (request, reply) => {
     const query = yearSchema.safeParse(request.query)

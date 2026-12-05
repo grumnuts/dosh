@@ -4,8 +4,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { usersApi, User } from '../api/users'
 import { UserRole } from '../api/auth'
 import { settingsApi } from '../api/settings'
+import { reportsApi } from '../api/reports'
 import { DATE_FORMAT_OPTIONS, formatAppDate, normalizeDateFormat } from '../utils/dateFormat'
 import { useAuth } from '../hooks/useAuth'
+import { format, parseISO, addMonths } from 'date-fns'
 import { Modal } from '../components/ui/Modal'
 import { ConfirmModal } from '../components/ui/ConfirmModal'
 import { Button } from '../components/ui/Button'
@@ -133,6 +135,17 @@ export function SettingsPage() {
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get })
   const dateFormat = normalizeDateFormat(settings?.date_format)
   const { data: sysInfo } = useQuery({ queryKey: ['system-info'], queryFn: settingsApi.systemInfo })
+  const { data: firstMonth } = useQuery({ queryKey: ['reports', 'first-month'], queryFn: reportsApi.firstMonth })
+  const budgetStartMonth = settings?.budget_start_month ?? ''
+  const monthLabel = (month: string) => format(parseISO(`${month}-01`), 'MMM yyyy')
+  const budgetStartOptions: string[] = []
+  const earliestMonth = [firstMonth?.month, budgetStartMonth].filter(Boolean).sort()[0]
+  if (earliestMonth) {
+    const currentMonth = format(new Date(), 'yyyy-MM')
+    for (let d = parseISO(`${earliestMonth}-01`); format(d, 'yyyy-MM') <= currentMonth; d = addMonths(d, 1)) {
+      budgetStartOptions.push(format(d, 'yyyy-MM'))
+    }
+  }
   const updateSetting = useMutation({
     mutationFn: ({ key, value }: { key: string; value: string }) => settingsApi.update(key, value),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
@@ -195,6 +208,19 @@ export function SettingsPage() {
           >
             {DATE_FORMAT_OPTIONS.map((option) => (
               <option key={option} value={option}>{option}</option>
+            ))}
+          </Select>
+          <Select
+            label="Budget Start Month"
+            value={budgetStartMonth}
+            onChange={(e) => updateSetting.mutate({ key: 'budget_start_month', value: e.target.value })}
+            hint="Report weekly averages only count spending from this month onwards"
+          >
+            <option value="">
+              Auto{firstMonth?.month ? ` (first transaction: ${monthLabel(firstMonth.month)})` : ''}
+            </option>
+            {budgetStartOptions.map((month) => (
+              <option key={month} value={month}>{monthLabel(month)}</option>
             ))}
           </Select>
         </div>
