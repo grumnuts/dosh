@@ -707,20 +707,37 @@ export async function budgetRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'Roll amount exceeds the category balance' })
     }
 
+    const periodStart = computePeriodStart(weekStart, cat.period)
     const destPeriodStart = getNextPeriodStart(weekStart, cat.period)
     const signedAmount = balance < 0 ? -rollAmount : rollAmount
     const now = new Date().toISOString()
 
-    let result
-    try {
-      result = db
+    // One rollover record per category per period: rolling forward again adds to it.
+    const existing = db
+      .prepare(
+        `SELECT id, amount FROM budget_rollovers
+         WHERE category_id = ? AND source_week_start >= ? AND source_week_start < ?
+         ORDER BY id LIMIT 1`,
+      )
+      .get(categoryId, periodStart, destPeriodStart) as { id: number; amount: number } | undefined
+
+    let rolloverId: number | bigint
+    if (existing) {
+      const newAmount = existing.amount + signedAmount
+      if (newAmount === 0) {
+        db.prepare('DELETE FROM budget_rollovers WHERE id = ?').run(existing.id)
+      } else {
+        db.prepare('UPDATE budget_rollovers SET amount = ?, created_at = ?, created_by = ? WHERE id = ?')
+          .run(newAmount, now, request.user!.id, existing.id)
+      }
+      rolloverId = existing.id
+    } else {
+      rolloverId = db
         .prepare(
           `INSERT INTO budget_rollovers (category_id, source_week_start, dest_period_start, amount, created_at, created_by)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .run(categoryId, weekStart, destPeriodStart, signedAmount, now, request.user!.id)
-    } catch {
-      return reply.code(409).send({ error: 'A rollover already exists for this category and period' })
+        .run(categoryId, weekStart, destPeriodStart, signedAmount, now, request.user!.id).lastInsertRowid
     }
 
     logAudit({
@@ -733,7 +750,7 @@ export async function budgetRoutes(app: FastifyInstance): Promise<void> {
       ipAddress: request.ip,
     })
 
-    return reply.send({ ok: true, id: result.lastInsertRowid, amount: signedAmount, destPeriodStart })
+    return reply.send({ ok: true, id: rolloverId, amount: signedAmount, destPeriodStart })
   })
 
   app.delete('/api/budget/rollover/:id', { preHandler: authenticate }, async (request, reply) => {

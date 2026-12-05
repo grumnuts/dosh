@@ -122,7 +122,7 @@ export function CategoryDetailsModal({ open, onClose, cat, groupName, readonly, 
   const isRolledOut = cat.rolloverIdOut !== null
   const showCover = cat.isOverspent
   const showSweep = !isRolledOut && cat.balance > 0
-  const showRollForward = !isRolledOut && cat.balance !== 0
+  const showRollForward = cat.balance !== 0
 
   return (
     <Modal open={open} onClose={onClose} title={cat.name}>
