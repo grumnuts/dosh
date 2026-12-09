@@ -23,8 +23,14 @@ export function initDb(dbPath: string): DatabaseSync {
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA foreign_keys = ON')
   db.exec('PRAGMA busy_timeout = 5000')
+  db.exec('PRAGMA synchronous = NORMAL') // safe with WAL; avoids an fsync on every commit
+  db.exec('PRAGMA cache_size = -20000') // ~20MB page cache
+  db.exec('PRAGMA temp_store = MEMORY')
 
   runMigrations(db)
+
+  // Refresh planner statistics so index choice reflects real data
+  db.exec('PRAGMA optimize = 0x10002')
 
   return db
 }
