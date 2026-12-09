@@ -1,10 +1,12 @@
 import Fastify from 'fastify'
+import { ZodError } from 'zod'
 import cookie from '@fastify/cookie'
 import staticFiles from '@fastify/static'
 import multipart from '@fastify/multipart'
 import path from 'path'
 import fs from 'fs'
 import { initDb } from './db/client'
+import { SECRET_KEY } from './utils/session'
 import { authRoutes } from './routes/auth'
 import { userRoutes } from './routes/users'
 import { accountRoutes } from './routes/accounts'
@@ -35,13 +37,6 @@ function parseTrustProxy(value: string | undefined): boolean | number | string {
 }
 
 const DB_PATH = process.env.DB_PATH ?? './data/dosh.db'
-const SECRET_KEY = process.env.SECRET_KEY ?? (() => {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('SECRET_KEY environment variable is required in production')
-  }
-  return 'dev-secret-change-me-in-production'
-})()
-
 async function start(): Promise<void> {
   initDb(DB_PATH)
 
@@ -50,6 +45,43 @@ async function start(): Promise<void> {
       level: process.env.LOG_LEVEL ?? 'info',
     },
     trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  })
+
+  // Security headers; routes may set a stricter CSP of their own (e.g. receipts)
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('X-Frame-Options', 'DENY')
+    reply.header('Referrer-Policy', 'same-origin')
+    if (!reply.hasHeader('Content-Security-Policy')) {
+      reply.header(
+        'Content-Security-Policy',
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      )
+    }
+  })
+
+  // CSRF: SameSite=Lax still lets sibling subdomains (same-site) submit forms, so reject
+  // state-changing requests the browser marks as anything but same-origin. Non-browser clients
+  // don't send Sec-Fetch-Site and are unaffected.
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return
+    const site = request.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+      return reply.code(403).send({ error: 'Cross-site request blocked' })
+    }
+  })
+
+  // Don't leak internal error text (SQL, stack details) in 5xx responses
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ZodError) {
+      return reply.code(400).send({ error: 'Invalid input', issues: error.issues })
+    }
+    const statusCode = (error as { statusCode?: number }).statusCode ?? 500
+    if (statusCode >= 500) {
+      request.log.error(error)
+      return reply.code(500).send({ error: 'Internal server error' })
+    }
+    return reply.send(error)
   })
 
   await app.register(cookie, {

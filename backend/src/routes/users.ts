@@ -67,18 +67,24 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
   app.put('/api/users/:id/password', { preHandler: authenticate }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const body = z.object({ password: z.string().min(8) }).safeParse(request.body)
+    const body = z.object({ password: z.string().min(8), currentPassword: z.string().optional() }).safeParse(request.body)
 
     if (!body.success) {
       return reply.code(400).send({ error: 'Invalid input' })
     }
 
     const db = getDb()
-    const user = db.prepare('SELECT id, username FROM users WHERE id = ?').get(id) as
-      | { id: number; username: string }
+    const user = db.prepare('SELECT id, username, password_hash FROM users WHERE id = ?').get(id) as
+      | { id: number; username: string; password_hash: string }
       | undefined
 
     if (!user) return reply.code(404).send({ error: 'User not found' })
+
+    // Changing your own password requires the current one, so a stolen session can't lock the owner out
+    if (user.id === request.user!.id) {
+      const valid = body.data.currentPassword !== undefined && await argon2.verify(user.password_hash, body.data.currentPassword)
+      if (!valid) return reply.code(403).send({ error: 'Current password is incorrect' })
+    }
 
     const hash = await argon2.hash(body.data.password)
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id)

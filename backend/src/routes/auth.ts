@@ -6,6 +6,7 @@ import { getDb, hasUsers } from '../db/client'
 import { logAudit } from '../utils/audit'
 import { authenticate } from '../middleware/auth'
 import { loginRetryAfter, recordLoginFailure } from '../utils/loginThrottle'
+import { hashSessionId } from '../utils/session'
 
 const SESSION_DAYS = 90
 
@@ -108,9 +109,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!user) {
       await argon2.verify(await getDummyHash(), body.data.password)
       recordLoginFailure(request.ip, body.data.username)
+      // Don't record the typed username: people sometimes type their password into that field
       logAudit({
         userId: null,
-        username: body.data.username,
+        username: '(unknown)',
         eventType: 'user.login_failed',
         details: { reason: 'unknown_user' },
         ipAddress: request.ip,
@@ -137,12 +139,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString()
     const now = new Date().toISOString()
 
-    // Prune expired sessions for this user before creating a new one
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at < ?').run(user.id, now)
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now)
 
     db.prepare(
       'INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
-    ).run(sessionId, user.id, expiresAt, now)
+    ).run(hashSessionId(sessionId), user.id, expiresAt, now)
 
     logAudit({
       userId: user.id,
@@ -168,7 +169,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const sessionId = request.cookies['session']
     if (sessionId) {
       const db = getDb()
-      db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId)
+      db.prepare('DELETE FROM sessions WHERE id = ?').run(hashSessionId(sessionId))
     }
 
     logAudit({

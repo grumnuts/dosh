@@ -13,6 +13,13 @@
 - Security: first-run setup can no longer create more than one admin when several setup requests arrive together.
 - Security: forwarded client IP and protocol headers are only trusted from loopback and private-network proxies by default. Set `TRUST_PROXY` if your reverse proxy connects from elsewhere.
 - Security: list endpoints no longer accept a negative `limit` to bypass the page size cap.
+- Security: sessions are now stored hashed with `SECRET_KEY`, so a copied database or backup can't be used to sign in. **Everyone will need to sign in again once after upgrading**, and changing `SECRET_KEY` now signs everyone out.
+- Security: changing your own password now requires your current password.
+- Security: added security headers (Content-Security-Policy, X-Frame-Options, nosniff), and state-changing requests from other sites (including sibling subdomains) are now rejected.
+- Security: receipt uploads are checked by their actual file contents, not the type the browser reports, and receipts are served with a restrictive Content-Security-Policy. Receipts with non-ASCII filenames can now be downloaded.
+- Security: the read-only API token must be a generated 64-character token and is compared in constant time.
+- Security: unexpected server errors no longer return internal error details, and failed logins with an unknown username no longer record what was typed.
+- Security: the password reset script now prompts for the new password instead of taking it on the command line. The Docker image keeps the app's code read-only to the app user, and startup no longer re-owns every file in the data volume.
 - Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
 
 ---

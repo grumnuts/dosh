@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify'
 import { getDb } from '../db/client'
+import { hashSessionId } from '../utils/session'
 
 export type UserRole = 'admin' | 'readonly'
 
@@ -54,7 +55,7 @@ export async function authenticate(
        JOIN users u ON u.id = s.user_id
        WHERE s.id = ? AND s.expires_at > ?`,
     )
-    .get(sessionId, new Date().toISOString()) as
+    .get(hashSessionId(sessionId), new Date().toISOString()) as
     | { user_id: number; username: string; role: UserRole }
     | undefined
 
