@@ -56,7 +56,7 @@ function CategoryTransactions({ cat }: { cat: BudgetCategory }) {
     }),
   })
 
-  const items = (data?.items ?? []).filter((t) => t.type === 'transaction')
+  const items = (data?.items ?? []).filter((t) => t.type === 'transaction' || t.type === 'transfer')
 
   return (
     <div>
@@ -75,7 +75,7 @@ function CategoryTransactions({ cat }: { cat: BudgetCategory }) {
               <div className="min-w-0">
                 <p className="text-sm text-primary truncate">{t.payee || t.description || '—'}</p>
                 <p className="text-xs text-muted truncate">
-                  {formatAppDate(t.date, dateFormat)} · {t.account_name}{t.splits.length > 0 && ' · Split'}
+                  {formatAppDate(t.date, dateFormat)} · {t.account_name}{t.splits.length > 0 && ' · Split'}{t.type === 'transfer' && ' · Transfer'}
                 </p>
               </div>
               <Amount cents={categoryAmount(t, cat.id)} className="text-sm shrink-0" />

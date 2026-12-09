@@ -21,6 +21,7 @@ const transactionSchema = z.object({
   categoryId: z.number().int().optional().nullable(),
   type: z.enum(['transaction', 'transfer', 'starting_balance']).optional().default('transaction'),
   transferToAccountId: z.number().int().optional().nullable(),
+  transferCategoryLeg: z.enum(['from', 'to']).optional().default('to'),
   splits: z.array(splitSchema).min(2).optional(),
   ignoreRules: z.boolean().optional().default(false),
   investmentTicker: z.string().max(20).optional().nullable().transform((v) => v?.toUpperCase() ?? null),
@@ -28,6 +29,20 @@ const transactionSchema = z.object({
   investmentTradeValueCents: z.number().int().nonnegative().optional().nullable(),
   investmentFeeCents: z.number().int().nonnegative().optional().nullable(),
 })
+
+// Transfers can only be categorised against regular expense categories — other group types
+// compute their balances differently and would ignore the transfer.
+function isTransferCategory(categoryId: number): boolean {
+  const row = getDb()
+    .prepare(
+      `SELECT bc.id FROM budget_categories bc
+       JOIN budget_groups bg ON bg.id = bc.group_id
+       WHERE bc.id = ? AND bc.is_unlisted = 0
+         AND bg.is_income = 0 AND bg.is_debt = 0 AND bg.is_savings = 0 AND bg.is_investments = 0`,
+    )
+    .get(categoryId)
+  return row !== undefined
+}
 
 function upsertPayee(payeeName: string | null | undefined): void {
   if (!payeeName?.trim()) return
@@ -240,11 +255,18 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
     const now = new Date().toISOString()
 
     if (body.data.type === 'transfer' && body.data.transferToAccountId) {
+      const categoryId = body.data.categoryId ?? null
+      if (categoryId !== null && !isTransferCategory(categoryId)) {
+        return reply.code(400).send({ error: 'Transfers can only be categorised against expense categories' })
+      }
+      const debitCategoryId = body.data.transferCategoryLeg === 'from' ? categoryId : null
+      const creditCategoryId = body.data.transferCategoryLeg === 'to' ? categoryId : null
+
       // Create both legs of a transfer
       const debitResult = db
         .prepare(
-          `INSERT INTO transactions (date, account_id, payee, description, amount, type, ignore_rules, created_at, updated_at, created_by)
-           VALUES (?, ?, ?, ?, ?, 'transfer', ?, ?, ?, ?)`,
+          `INSERT INTO transactions (date, account_id, payee, description, amount, category_id, type, ignore_rules, created_at, updated_at, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, 'transfer', ?, ?, ?, ?)`,
         )
         .run(
           body.data.date,
@@ -252,6 +274,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
           body.data.payee ?? null,
           body.data.description ?? null,
           -Math.abs(body.data.amount),
+          debitCategoryId,
           body.data.ignoreRules ? 1 : 0,
           now,
           now,
@@ -262,8 +285,8 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
 
       const creditResult = db
         .prepare(
-          `INSERT INTO transactions (date, account_id, payee, description, amount, type, transfer_pair_id, ignore_rules, created_at, updated_at, created_by)
-           VALUES (?, ?, ?, ?, ?, 'transfer', ?, ?, ?, ?, ?)`,
+          `INSERT INTO transactions (date, account_id, payee, description, amount, category_id, type, transfer_pair_id, ignore_rules, created_at, updated_at, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, 'transfer', ?, ?, ?, ?, ?)`,
         )
         .run(
           body.data.date,
@@ -271,6 +294,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
           body.data.payee ?? null,
           body.data.description ?? null,
           Math.abs(body.data.amount),
+          creditCategoryId,
           debitId,
           body.data.ignoreRules ? 1 : 0,
           now,
@@ -287,7 +311,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         eventType: 'transaction.created',
         entityType: 'transaction',
         entityId: debitId,
-        details: { type: 'transfer', amount: Math.abs(body.data.amount), date: body.data.date },
+        details: { type: 'transfer', amount: Math.abs(body.data.amount), date: body.data.date, categoryId },
         ipAddress: request.ip,
       })
 
@@ -492,6 +516,10 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       )
 
     const requestedType = body.data.type ?? (existing.type === 'transfer' ? 'transfer' : 'transaction')
+    const transferCategoryId = requestedType === 'transfer' ? (body.data.categoryId ?? null) : null
+    if (transferCategoryId !== null && !isTransferCategory(transferCategoryId)) {
+      return reply.code(400).send({ error: 'Transfers can only be categorised against expense categories' })
+    }
     const ignoreRules = body.data.ignoreRules ?? (existing.ignore_rules === 1)
     const newSplits = body.data.splits
     const ruleResult = existing.type !== 'transfer' && requestedType === 'transaction' &&
@@ -514,10 +542,10 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       const thisLegAmount = existing.amount <= 0 ? -absAmount : absAmount
       const pairLegAmount = existing.amount <= 0 ? absAmount : -absAmount
       db.prepare(
-        `UPDATE transactions SET date = ?, payee = ?, description = ?, amount = ?,
+        `UPDATE transactions SET date = ?, payee = ?, description = ?, amount = ?, category_id = ?,
          investment_ticker = NULL, investment_quantity = NULL, investment_trade_value_cents = NULL,
          investment_fee_cents = 0, updated_at = ? WHERE id = ?`,
-      ).run(body.data.date, body.data.payee ?? null, body.data.description ?? null, thisLegAmount, now, id)
+      ).run(body.data.date, body.data.payee ?? null, body.data.description ?? null, thisLegAmount, transferCategoryId, now, id)
       if (existing.transfer_pair_id) {
         const destAccountId = body.data.transferToAccountId ?? null
         if (destAccountId !== null) {
@@ -562,7 +590,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('DELETE FROM transaction_splits WHERE transaction_id = ?').run(id)
       db.prepare(
         `UPDATE transactions SET date = ?, account_id = ?, payee = ?, description = ?, amount = ?,
-         category_id = NULL, type = 'transfer', transfer_pair_id = NULL, ignore_rules = 0,
+         category_id = ?, type = 'transfer', transfer_pair_id = NULL, ignore_rules = 0,
          investment_ticker = NULL, investment_quantity = NULL, investment_trade_value_cents = NULL,
          investment_fee_cents = 0, updated_at = ? WHERE id = ?`,
       ).run(
@@ -571,6 +599,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         body.data.payee ?? null,
         body.data.description ?? null,
         signedAmount,
+        transferCategoryId,
         now,
         id,
       )

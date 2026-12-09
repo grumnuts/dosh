@@ -1298,7 +1298,7 @@ export function AccountsPage() {
                           {tx.splits.length > 0
                             ? <span className="text-muted italic">Split</span>
                             : tx.type !== 'transaction'
-                              ? null
+                              ? (tx.type === 'transfer' && tx.category_name ? <span className="text-secondary">{tx.category_name}</span> : null)
                               : tx.category_name
                                 ? <span className="text-secondary">{tx.category_name}</span>
                                 : <span className="text-muted italic">Uncategorised</span>
@@ -1335,7 +1335,7 @@ export function AccountsPage() {
                           />
                         )
                       ) : (
-                        <span className="text-sm text-primary">{tx.type === 'cover' ? 'Cover transfer' : tx.type === 'sweep' ? 'Sweep' : 'Transfer'}</span>
+                        <span className="text-sm text-primary">{tx.type === 'cover' ? 'Cover transfer' : tx.type === 'sweep' ? 'Sweep' : 'Transfer'}{tx.type === 'transfer' && tx.category_name && <span className="text-secondary"> · {tx.category_name}</span>}</span>
                       )}
                     </td>
                     <td className="pl-2 pr-3 py-2.5 text-right whitespace-nowrap sm:w-auto sm:px-3">

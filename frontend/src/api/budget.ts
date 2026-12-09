@@ -12,6 +12,7 @@ export interface BudgetCategory {
   coversGiven: number
   sweeps: number
   sweepIns: number
+  transfers: number
   rolledIn: number
   rolledInFrom: Array<{ id: number; amount: number; sourceWeekStart: string }>
   rolledOut: number
@@ -29,7 +30,7 @@ export interface BudgetCategory {
 }
 
 export interface BalanceAdjustment {
-  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
+  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn' | 'transferIn' | 'transferOut'
   amount: number
   counterpart: string | null
   /** Outgoing leg to pass to undoCover/undoSweep; null for legacy moves with no paired transaction */

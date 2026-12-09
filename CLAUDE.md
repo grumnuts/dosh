@@ -185,11 +185,13 @@ Releases follow **semantic versioning**: `vMAJOR.MINOR.PATCH`
   - Weekly → this week's transactions
   - Monthly → this calendar month's transactions
   - Quarterly/annually → full period, accumulates (carry forward)
-- **Balance** = `budgetedAmount - spent + covers`
+- **Balance** = `budgetedAmount - spent + covers + categorisedTransfers` (plus sweeps/rollovers)
 - **Cover transfers** are type `'cover'`, tagged with `category_id` + `cover_week_start`
   - Only the credit leg (positive amount to spending account) is summed as a cover
   - A category can be covered multiple times (each cover zeroes the current overspend)
-- **Transfers** between accounts (type `'transfer'`) do NOT affect budget categories
+- **Transfers** between accounts (type `'transfer'`) do NOT affect budget categories unless a leg is categorised
+  - A categorised transfer leg adds its signed amount to the category's balance (in = +, out = −), dated by the leg's date within the category's period
+  - Only regular expense categories can be put on a transfer; categorised transfers are not counted as spent
 - **Weekly equivalent**: used for footer totals only — not for spent/balance calculation
 
 ---

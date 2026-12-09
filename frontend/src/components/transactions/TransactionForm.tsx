@@ -31,6 +31,7 @@ const schema = z.object({
   description: z.string().optional(),
   amount: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, 'Enter a positive amount'),
   categoryId: z.string().optional(),
+  transferCategoryLeg: z.enum(['from', 'to']).optional(),
   ignoreRules: z.boolean().optional().default(false),
   investmentTicker: z.string().max(20).optional(),
   investmentQuantity: z.string().optional(),
@@ -167,6 +168,7 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
       description: '',
       amount: '',
       categoryId: '',
+      transferCategoryLeg: 'to',
     },
   })
 
@@ -229,6 +231,7 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
           description: '',
           amount: '',
           categoryId: '',
+          transferCategoryLeg: 'to',
           ignoreRules: false,
           investmentTicker: '',
           investmentQuantity: '',
@@ -313,7 +316,7 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
           payee: data.payee || null,
           description: data.description || null,
           amount: data.type === 'transfer' ? Math.abs(amount) : amount,
-          categoryId: data.type === 'transfer' ? null : (data.categoryId ? parseInt(data.categoryId, 10) : null),
+          categoryId: data.categoryId ? parseInt(data.categoryId, 10) : null,
           type: data.type === 'transfer' ? 'transfer' : 'transaction',
           transferToAccountId: data.type === 'transfer' && transaction?.type === 'transfer' && data.transferToAccountId
             ? parseInt(data.transferToAccountId, 10)
@@ -350,6 +353,7 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
         transferToAccountId: data.transferToAccountId
           ? parseInt(data.transferToAccountId, 10)
           : null,
+        transferCategoryLeg: data.transferCategoryLeg,
         ignoreRules: data.ignoreRules,
         investmentTicker,
         investmentQuantity,
@@ -401,6 +405,19 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
     setValue('description', `${label} ${watchedQty} ${watchedTicker.toUpperCase()}`)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchedTicker, watchedQty, isInvestmentCategory, txType])
+
+  // Transfers can only be categorised against regular expense categories
+  const expenseGroups = (groups ?? []).filter((g) => !g.is_income && !g.is_debt && !g.is_savings && !g.is_investments)
+  const transferCategories = (categories ?? []).filter((c) => expenseGroups.some((g) => g.id === c.group_id))
+  const transferLeg = watch('transferCategoryLeg') ?? 'to'
+  const accountName = (id: string | undefined) => accounts?.find((a) => String(a.id) === id)?.name
+  const transferAddsToCategory = isEdit ? (transaction?.amount ?? 0) > 0 : transferLeg === 'to'
+
+  useEffect(() => {
+    if (txType !== 'transfer' || !watchedCategoryId || !categories || !groups) return
+    if (!transferCategories.some((c) => String(c.id) === watchedCategoryId)) setValue('categoryId', '')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txType, watchedCategoryId, categories, groups])
 
   const CategorySelect = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
     <CategoryCombobox
@@ -611,6 +628,36 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
               />
             </div>
           )
+        )}
+
+        {/* Transfer category — counts the categorised leg's signed amount against the category */}
+        {!isCover && txType === 'transfer' && (
+          <div className="space-y-2">
+            <div className="space-y-1">
+              <span className="text-xs font-medium text-secondary uppercase tracking-wide">Category (optional)</span>
+              <CategoryCombobox
+                value={watch('categoryId') ?? ''}
+                onChange={(v) => setValue('categoryId', v)}
+                categories={transferCategories}
+                groups={expenseGroups}
+                balances={balances}
+                triggerRef={categoryTriggerRef}
+              />
+            </div>
+            {!isEdit && watchedCategoryId && (
+              <Select label="Category applies to" {...register('transferCategoryLeg')}>
+                <option value="to">To account{accountName(watch('transferToAccountId')) ? ` (${accountName(watch('transferToAccountId'))})` : ''}</option>
+                <option value="from">From account{accountName(watch('accountId')) ? ` (${accountName(watch('accountId'))})` : ''}</option>
+              </Select>
+            )}
+            {watchedCategoryId && (
+              <p className="text-xs text-muted">
+                {transferAddsToCategory
+                  ? 'Money coming in adds to this category\'s balance.'
+                  : 'Money going out takes from this category\'s balance.'}
+              </p>
+            )}
+          </div>
         )}
 
         {/* Read-only unlisted category */}
