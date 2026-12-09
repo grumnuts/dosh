@@ -157,7 +157,7 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
 
   const today = format(new Date(), 'yyyy-MM-dd')
 
-  const { register, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       date: today,

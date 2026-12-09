@@ -22,6 +22,7 @@
 - Security: the read-only API token must be a generated 64-character token and is compared in constant time.
 - Security: unexpected server errors no longer return internal error details, and failed logins with an unknown username no longer record what was typed.
 - Security: the password reset script now prompts for the new password instead of taking it on the command line. The Docker image keeps the app's code read-only to the app user, and startup no longer re-owns every file in the data volume.
+- Security: updated dependencies to fix known vulnerabilities, including Fastify, its static file server and upload handling, React Router, Zod and Vite. `npm audit` now reports no known vulnerabilities in the backend or frontend.
 - Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
 
 ---
