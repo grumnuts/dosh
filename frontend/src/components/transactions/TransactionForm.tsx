@@ -136,19 +136,23 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
   const isEdit = !!transaction
   const isCover = isEdit && transaction?.type === 'cover'
 
-  const { data: accounts } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() })
-  const { data: payees } = useQuery({ queryKey: ['payees'], queryFn: payeesApi.list })
+  // The form stays mounted while closed, so only fetch (and refetch on invalidation) while open
+  const { data: accounts } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list(), enabled: open })
+  const { data: payees } = useQuery({ queryKey: ['payees'], queryFn: payeesApi.list, enabled: open })
   const { data: budgetWeek } = useQuery({
     queryKey: ['budget', 'categories-flat'],
     queryFn: () => budgetApi.getCategories(),
+    enabled: open,
   })
-  const { data: groups } = useQuery({ queryKey: ['budget', 'groups'], queryFn: budgetApi.getGroups })
-  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get })
+  const { data: groups } = useQuery({ queryKey: ['budget', 'groups'], queryFn: budgetApi.getGroups, enabled: open })
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get, enabled: open })
   const weekStartsOn: 0 | 1 = settings?.week_start_day === '1' ? 1 : 0
   const currentWeekStart = format(startOfWeek(new Date(), { weekStartsOn }), 'yyyy-MM-dd')
+  // Same key as the budget page, so the week is shared from cache rather than fetched again
   const { data: currentBudget } = useQuery({
-    queryKey: ['budget', currentWeekStart],
+    queryKey: ['budget', currentWeekStart, false],
     queryFn: () => budgetApi.getWeek(currentWeekStart),
+    enabled: open && !!settings,
   })
   const balances: Record<number, number> = {}
   for (const g of currentBudget?.groups ?? []) {
@@ -419,16 +423,6 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [txType, watchedCategoryId, categories, groups])
 
-  const CategorySelect = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <CategoryCombobox
-      value={value}
-      onChange={onChange}
-      categories={categories ?? []}
-      groups={groups ?? []}
-      balances={balances}
-    />
-  )
-
   const modalTitle = isCover ? 'Cover Transfer' : isEdit ? 'Edit Transaction' : 'Add Transaction'
 
   return (
@@ -558,7 +552,13 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
               {splits.map((s, i) => (
                 <div key={i} className="flex gap-2 items-start">
                   <div className="flex-1">
-                    <CategorySelect value={s.categoryId} onChange={(v) => updateSplit(i, 'categoryId', v)} />
+                    <CategoryCombobox
+                      value={s.categoryId}
+                      onChange={(v) => updateSplit(i, 'categoryId', v)}
+                      categories={categories ?? []}
+                      groups={groups ?? []}
+                      balances={balances}
+                    />
                   </div>
                   <div className="w-28">
                     <input

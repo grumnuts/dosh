@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useLocalStorageBool } from '../hooks/useLocalStorageBool'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import {
   DndContext,
@@ -697,16 +697,25 @@ export function AccountsPage() {
     setPage(0)
   }
   const { data: currentBudget } = useQuery({
-    queryKey: ['budget', currentWeekStart],
+    queryKey: ['budget', currentWeekStart, false],
     queryFn: () => budgetApi.getWeek(currentWeekStart),
+    // Balances only feed the category picker; wait for settings so the week start is right
+    enabled: !isReadonly && !!settings,
   })
   const categoryBalances: Record<number, number> = {}
   for (const g of currentBudget?.groups ?? []) {
     for (const c of g.categories) categoryBalances[c.id] = c.balance
   }
   const { data: payees } = useQuery({ queryKey: ['transactions', 'payees'], queryFn: transactionsApi.payees })
+  // Search hits LIKE '%…%' across four columns, so wait for typing to pause
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(filters.search), 250)
+    return () => clearTimeout(timer)
+  }, [filters.search])
   const { data: txData, isLoading: txLoading } = useQuery({
-    queryKey: ['transactions', filters, uncategorisedOnly, hasReceiptsOnly, duplicatesOnly, page],
+    queryKey: ['transactions', { ...filters, search: debouncedSearch }, uncategorisedOnly, hasReceiptsOnly, duplicatesOnly, page],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       transactionsApi.list({
         startDate: filters.startDate || undefined,
@@ -718,7 +727,7 @@ export function AccountsPage() {
         uncategorised: uncategorisedOnly || undefined,
         hasReceipts: hasReceiptsOnly || undefined,
         duplicates: duplicatesOnly || undefined,
-        search: filters.search || undefined,
+        search: debouncedSearch || undefined,
         limit: PAGE_SIZE,
         offset: page * PAGE_SIZE,
       }),
