@@ -812,7 +812,7 @@ export function AccountsPage() {
   const hasDebt = openAccountsAll.some((a) => a.type === 'debt')
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pt-4 pb-6 md:py-6 space-y-3 md:px-6">
+    <div className="max-w-7xl mx-auto px-4 pt-4 pb-24 md:py-6 space-y-3 md:px-6">
       {/* Ledger header */}
       <div className="flex items-center justify-between gap-2">
         <button
