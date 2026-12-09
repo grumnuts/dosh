@@ -156,7 +156,7 @@ function CategoryRow({
           {formatMoney(cat.weeklyEquivalent)}
         </td>
         <td className="px-1.5 sm:px-2 py-2.5 text-right font-mono text-xs sm:text-sm tabular-nums">
-          <span className={cat.spent > cat.budgetedAmount ? 'text-danger' : 'text-secondary'}>
+          <span className={cat.isOverspent ? 'text-danger' : 'text-secondary'}>
             {formatMoney(cat.spent)}
           </span>
         </td>

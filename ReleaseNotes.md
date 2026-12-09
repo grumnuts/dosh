@@ -10,6 +10,7 @@
 - Performance: the app downloads about a third as much on first load (pages are split, responses are compressed, and built files are cached by the browser), ledger search waits for you to stop typing, reports only read the year they show, and the transaction form no longer loads data while closed.
 - Ledger: removed the running balance column. It didn't match bank balances because same-day transactions aren't in the bank's order, and it was costly to calculate.
 - Transfers: the Payee field is gone when adding or editing a transfer. Each leg's payee is now set automatically to the account on the other side (the account money went to, or came from), and is kept up to date when the transfer is edited.
+- Budget: a category's spent amount is only shown in red when the category is actually overspent. Spending covered by a categorised transfer, cover or rollover no longer shows red.
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
