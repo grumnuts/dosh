@@ -85,14 +85,15 @@ function AddUserModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-function ChangePasswordModal({ user, onClose }: { user: User; onClose: () => void }) {
+function ChangePasswordModal({ user, isSelf, onClose }: { user: User; isSelf: boolean; onClose: () => void }) {
   const qc = useQueryClient()
+  const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
 
   const mutation = useMutation({
-    mutationFn: () => usersApi.changePassword(user.id, password),
+    mutationFn: () => usersApi.changePassword(user.id, password, isSelf ? currentPassword : undefined),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] })
       onClose()
@@ -114,7 +115,10 @@ function ChangePasswordModal({ user, onClose }: { user: User; onClose: () => voi
         Changing password for <strong className="text-primary">{user.username}</strong>.
         All existing sessions for this user will be invalidated.
       </p>
-      <Input label="New Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+      {isSelf && (
+        <Input label="Current Password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoFocus />
+      )}
+      <Input label="New Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!isSelf} />
       <Input label="Confirm Password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       {error && <p className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-3 pt-2">
@@ -357,7 +361,7 @@ export function SettingsPage() {
 
       {changePwUser && (
         <Modal open={true} onClose={() => setChangePwUser(null)} title="Change Password">
-          <ChangePasswordModal user={changePwUser} onClose={() => setChangePwUser(null)} />
+          <ChangePasswordModal user={changePwUser} isSelf={changePwUser.id === currentUser?.id} onClose={() => setChangePwUser(null)} />
         </Modal>
       )}
 

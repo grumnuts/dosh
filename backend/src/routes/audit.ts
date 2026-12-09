@@ -50,8 +50,8 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
     sql += ' ORDER BY occurred_at DESC'
 
-    const limit = Math.min(parseInt(query.limit ?? '100', 10), 500)
-    const offset = parseInt(query.offset ?? '0', 10)
+    const limit = Math.min(Math.max(parseInt(query.limit ?? '100', 10) || 100, 1), 500)
+    const offset = Math.max(parseInt(query.offset ?? '0', 10) || 0, 0)
     sql += ' LIMIT ? OFFSET ?'
     params.push(limit, offset)
 

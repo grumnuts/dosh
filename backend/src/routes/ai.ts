@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { getDb } from '../db/client'
@@ -18,7 +19,9 @@ async function authenticateApiToken(request: FastifyRequest, reply: FastifyReply
   const token = authHeader.slice(7)
   const db = getDb()
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('ai_api_token') as { value: string } | undefined
-  if (!row?.value || row.value !== token) {
+  const expected = Buffer.from(row?.value ?? '')
+  const given = Buffer.from(token)
+  if (expected.length === 0 || expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) {
     return reply.code(401).send({ error: 'Unauthorized' })
   }
 }
@@ -142,8 +145,8 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.query)
 
     const db = getDb()
-    const limit = Math.min(parseInt(query.limit ?? '500', 10), 1000)
-    const offset = parseInt(query.offset ?? '0', 10)
+    const limit = Math.min(Math.max(parseInt(query.limit ?? '500', 10) || 500, 1), 1000)
+    const offset = Math.max(parseInt(query.offset ?? '0', 10) || 0, 0)
 
     let where = `WHERE t.type NOT IN ('transfer', 'starting_balance')`
     const params: (string | number)[] = []

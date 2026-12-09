@@ -18,7 +18,7 @@ RUN npm run build
 FROM node:22-alpine
 WORKDIR /app
 
-# Install production dependencies (no native modules needed)
+# Install production dependencies
 COPY backend/package*.json ./backend/
 RUN cd backend && npm ci --omit=dev
 
@@ -36,10 +36,9 @@ WORKDIR /app/backend
 # Install su-exec for privilege dropping in entrypoint
 RUN apk add --no-cache su-exec
 
-# Create data directory and non-root user
+# Create data directory and non-root user. /app stays root-owned so the app can't modify its own code.
 RUN mkdir -p /data && \
-    addgroup -S dosh && adduser -S dosh -G dosh && \
-    chown -R dosh:dosh /app
+    addgroup -S dosh && adduser -S dosh -G dosh
 
 # Entrypoint fixes /data ownership at runtime (Docker volumes mount as root:root)
 COPY entrypoint.sh /entrypoint.sh

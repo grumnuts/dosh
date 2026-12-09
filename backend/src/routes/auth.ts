@@ -5,8 +5,14 @@ import { z } from 'zod'
 import { getDb, hasUsers } from '../db/client'
 import { logAudit } from '../utils/audit'
 import { authenticate } from '../middleware/auth'
+import { loginRetryAfter, recordLoginFailure } from '../utils/loginThrottle'
+import { hashSessionId } from '../utils/session'
 
 const SESSION_DAYS = 90
+
+// Verified against when the username doesn't exist, so unknown and known users take the same time
+let dummyHash: Promise<string> | undefined
+const getDummyHash = (): Promise<string> => (dummyHash ??= argon2.hash('dosh-timing-equaliser'))
 
 const loginSchema = z.object({
   username: z.string().min(1),
@@ -40,6 +46,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const hash = await argon2.hash(body.data.password)
     const now = new Date().toISOString()
 
+    // Re-check after the await: concurrent setup requests could all have passed the first check.
+    // Everything from here to COMMIT is synchronous, so no other request can interleave.
+    if (hasUsers()) {
+      return reply.code(403).send({ error: 'Setup already complete' })
+    }
+    db.exec('BEGIN IMMEDIATE')
     const result = db
       .prepare(
         "INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, 'admin', ?)",
@@ -58,6 +70,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       `INSERT INTO accounts (name, type, starting_balance, sort_order, created_at, updated_at)
        VALUES (?, ?, 0, ?, ?, ?)`,
     ).run('Emergency', 'savings', 1, now, now)
+    db.exec('COMMIT')
 
     logAudit({
       userId,
@@ -78,6 +91,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'Invalid input' })
     }
 
+    const retryAfter = loginRetryAfter(request.ip, body.data.username)
+    if (retryAfter > 0) {
+      return reply
+        .code(429)
+        .header('Retry-After', String(retryAfter))
+        .send({ error: 'Too many failed login attempts. Try again later.' })
+    }
+
     const db = getDb()
     const user = db
       .prepare('SELECT id, username, password_hash FROM users WHERE username = ?')
@@ -86,9 +107,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       | undefined
 
     if (!user) {
+      await argon2.verify(await getDummyHash(), body.data.password)
+      recordLoginFailure(request.ip, body.data.username)
+      // Don't record the typed username: people sometimes type their password into that field
       logAudit({
         userId: null,
-        username: body.data.username,
+        username: '(unknown)',
         eventType: 'user.login_failed',
         details: { reason: 'unknown_user' },
         ipAddress: request.ip,
@@ -98,6 +122,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const valid = await argon2.verify(user.password_hash, body.data.password)
     if (!valid) {
+      recordLoginFailure(request.ip, body.data.username)
       logAudit({
         userId: user.id,
         username: user.username,
@@ -114,12 +139,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString()
     const now = new Date().toISOString()
 
-    // Prune expired sessions for this user before creating a new one
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at < ?').run(user.id, now)
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now)
 
     db.prepare(
       'INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
-    ).run(sessionId, user.id, expiresAt, now)
+    ).run(hashSessionId(sessionId), user.id, expiresAt, now)
 
     logAudit({
       userId: user.id,
@@ -145,7 +169,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const sessionId = request.cookies['session']
     if (sessionId) {
       const db = getDb()
-      db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId)
+      db.prepare('DELETE FROM sessions WHERE id = ?').run(hashSessionId(sessionId))
     }
 
     logAudit({

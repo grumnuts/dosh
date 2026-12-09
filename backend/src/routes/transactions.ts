@@ -178,8 +178,8 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       .get(...whereParams) as { count: number }
     const total = countRow.count
 
-    const limit = Math.min(parseInt(query.limit ?? '100', 10), 500)
-    const offset = parseInt(query.offset ?? '0', 10)
+    const limit = Math.min(Math.max(parseInt(query.limit ?? '100', 10) || 100, 1), 500)
+    const offset = Math.max(parseInt(query.offset ?? '0', 10) || 0, 0)
 
     const sql = `
       SELECT t.id, t.date, t.account_id, a.name as account_name,
