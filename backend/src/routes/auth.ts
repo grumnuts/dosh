@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { getDb, hasUsers } from '../db/client'
 import { logAudit } from '../utils/audit'
 import { authenticate } from '../middleware/auth'
+import { recordBudgetChange } from '../services/budget'
 
 const SESSION_DAYS = 90
 
@@ -54,10 +55,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
        VALUES (?, ?, 0, ?, ?, ?)`,
     ).run('Spending', 'transactional', 0, now, now)
 
-    db.prepare(
+    const emergency = db.prepare(
       `INSERT INTO accounts (name, type, starting_balance, sort_order, created_at, updated_at)
        VALUES (?, ?, 0, ?, ?, ?)`,
     ).run('Emergency', 'savings', 1, now, now)
+
+    // Savings accounts get a linked category in the Savings group, as when created from the Ledger
+    const savingsGroup = db.prepare('SELECT id FROM budget_groups WHERE is_savings = 1 LIMIT 1').get() as { id: number } | undefined
+    if (savingsGroup) {
+      const cat = db.prepare(
+        `INSERT INTO budget_categories (group_id, name, budgeted_amount, period, linked_account_id, is_system, sort_order, created_at, updated_at)
+         VALUES (?, 'Emergency', 0, 'monthly', ?, 1, 0, ?, ?)`,
+      ).run(savingsGroup.id, emergency.lastInsertRowid, now, now)
+      recordBudgetChange(cat.lastInsertRowid as number, 0, 'monthly', userId)
+    }
 
     logAudit({
       userId,

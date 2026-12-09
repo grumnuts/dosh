@@ -9,6 +9,7 @@
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
+- Budget: the Emergency savings account created by the setup wizard now gets its linked Savings budget category, like savings accounts added from the Ledger. Existing installs missing it get it added automatically.
 - Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
 
 ---
