@@ -5,6 +5,9 @@ import { authenticate } from '../middleware/auth'
 
 const yearSchema = z.object({ year: z.string().regex(/^\d{4}$/) })
 
+// Half-open date range for a year, so filters can use the date index (strftime('%Y', date) can't)
+const yearRange = (year: string): [string, string] => [`${year}-01-01`, `${Number(year) + 1}-01-01`]
+
 export async function reportRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/reports/years — distinct years with transaction data
   app.get('/api/reports/years', { preHandler: authenticate }, async (_req, reply) => {
@@ -67,15 +70,15 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
            FROM transaction_splits ts
            JOIN transactions t ON t.id = ts.transaction_id
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND ts.category_id IS NOT NULL
            UNION ALL
            SELECT t.amount, t.category_id, t.date
            FROM transactions t
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND t.category_id IS NOT NULL
-             AND t.id NOT IN (SELECT DISTINCT transaction_id FROM transaction_splits)
+             AND NOT EXISTS (SELECT 1 FROM transaction_splits ts2 WHERE ts2.transaction_id = t.id)
          ) AS combined
          JOIN budget_categories bc ON bc.id = combined.category_id
          JOIN budget_groups bg ON bg.id = bc.group_id
@@ -84,7 +87,7 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
          HAVING SUM(-combined.amount) > 0
          ORDER BY bc.name COLLATE NOCASE, month`,
       )
-      .all(year, year) as Array<{
+      .all(...yearRange(year), ...yearRange(year)) as Array<{
       category: string
       group_name: string
       category_id: number
@@ -115,15 +118,15 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
            FROM transaction_splits ts
            JOIN transactions t ON t.id = ts.transaction_id
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND ts.category_id IS NOT NULL
            UNION ALL
            SELECT t.amount, t.category_id, t.date
            FROM transactions t
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND t.category_id IS NOT NULL
-             AND t.id NOT IN (SELECT DISTINCT transaction_id FROM transaction_splits)
+             AND NOT EXISTS (SELECT 1 FROM transaction_splits ts2 WHERE ts2.transaction_id = t.id)
          ) AS combined
          JOIN budget_categories bc ON bc.id = combined.category_id
          JOIN budget_groups bg ON bg.id = bc.group_id
@@ -132,7 +135,7 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
          HAVING SUM(combined.amount) > 0
          ORDER BY bc.name COLLATE NOCASE, month`,
       )
-      .all(year, year) as Array<{
+      .all(...yearRange(year), ...yearRange(year)) as Array<{
       category: string
       group_name: string
       category_id: number
@@ -191,19 +194,19 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
            FROM transaction_splits ts
            JOIN transactions t ON t.id = ts.transaction_id
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND ts.category_id IS NOT NULL
            UNION ALL
            SELECT t.amount, t.category_id, t.date
            FROM transactions t
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND t.category_id IS NOT NULL
-             AND t.id NOT IN (SELECT DISTINCT transaction_id FROM transaction_splits)
+             AND NOT EXISTS (SELECT 1 FROM transaction_splits ts2 WHERE ts2.transaction_id = t.id)
          ) AS combined
          GROUP BY combined.category_id, week_start`,
       )
-      .all(weekStartDay, year, year) as Array<{ category_id: number; week_start: string; spent_cents: number }>
+      .all(weekStartDay, ...yearRange(year), ...yearRange(year)) as Array<{ category_id: number; week_start: string; spent_cents: number }>
 
     const rolloverRows = db
       .prepare(
@@ -248,19 +251,19 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
            FROM transaction_splits ts
            JOIN transactions t ON t.id = ts.transaction_id
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND ts.category_id IS NOT NULL
            UNION ALL
            SELECT t.amount, t.category_id, t.date
            FROM transactions t
            WHERE t.type NOT IN ('transfer','cover','sweep')
-             AND strftime('%Y', t.date) = ?
+             AND t.date >= ? AND t.date < ?
              AND t.category_id IS NOT NULL
-             AND t.id NOT IN (SELECT DISTINCT transaction_id FROM transaction_splits)
+             AND NOT EXISTS (SELECT 1 FROM transaction_splits ts2 WHERE ts2.transaction_id = t.id)
          ) AS combined
          GROUP BY combined.category_id, month`,
       )
-      .all(year, year) as Array<{ category_id: number; month: string; spent_cents: number }>
+      .all(...yearRange(year), ...yearRange(year)) as Array<{ category_id: number; month: string; spent_cents: number }>
 
     // Current budgets (period + current amount — used for annual budget display and as fallback)
     const currentBudgets = db
@@ -428,12 +431,12 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
                 SUM(CASE WHEN t.amount < 0 THEN ABS(t.amount) ELSE 0 END) AS expense_cents
          FROM transactions t
          WHERE t.type NOT IN ('transfer','cover','sweep')
-           AND strftime('%Y', t.date) = ?
+           AND t.date >= ? AND t.date < ?
            AND t.payee IS NOT NULL AND t.payee != ''
          GROUP BY t.payee, month
          ORDER BY t.payee COLLATE NOCASE, month`,
       )
-      .all(year) as Array<{
+      .all(...yearRange(year)) as Array<{
       payee: string
       month: string
       income_cents: number
@@ -586,16 +589,14 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
                 + COALESCE((
                     SELECT -SUM(pt.amount)
                     FROM transactions pt
-                    JOIN budget_categories bc ON pt.category_id = bc.id
-                    WHERE bc.linked_account_id = a.id AND pt.account_id != a.id
+                    WHERE pt.category_id IN (SELECT id FROM budget_categories WHERE linked_account_id = a.id) AND pt.account_id != a.id
                       AND pt.type = 'transaction' AND pt.amount < 0
                   ), 0)
                 + COALESCE((
                     SELECT -SUM(ts.amount)
                     FROM transaction_splits ts
                     JOIN transactions pt ON ts.transaction_id = pt.id
-                    JOIN budget_categories bc ON ts.category_id = bc.id
-                    WHERE bc.linked_account_id = a.id AND pt.account_id != a.id
+                    WHERE ts.category_id IN (SELECT id FROM budget_categories WHERE linked_account_id = a.id) AND pt.account_id != a.id
                       AND pt.type = 'transaction' AND ts.amount < 0
                   ), 0) AS current_balance
          FROM accounts a
@@ -648,14 +649,14 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
     // Include all transactions (regular, transfer, cover, sweep) except system-category
     // entries (starting balance, reconciliation) which are accounting artefacts, not real flows
     const accountFilter = accountId ? 'AND t.account_id = ?' : ''
-    const params = accountId ? [year, accountId] : [year]
+    const params = accountId ? [...yearRange(year), accountId] : yearRange(year)
 
     const rows = db.prepare(
       `SELECT strftime('%m', t.date) AS month,
               SUM(CASE WHEN t.amount > 0 THEN t.amount ELSE 0 END) AS income_cents,
               SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0 END) AS expense_cents
        FROM transactions t
-       WHERE strftime('%Y', t.date) = ?
+       WHERE t.date >= ? AND t.date < ?
          AND (
            t.category_id IS NULL
            OR t.category_id NOT IN (SELECT id FROM budget_categories WHERE is_system = 1)
@@ -772,17 +773,22 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       const portfolioByMonth = new Map<string, number>()
       const allPriceMonths = [...new Set(priceHistoryRows.map((r) => r.month))].sort()
       const lastQty = new Map<string, number>()
+      const pricesByMonth = new Map<string, typeof priceHistoryRows>()
+      for (const row of priceHistoryRows) {
+        if (!pricesByMonth.has(row.month)) pricesByMonth.set(row.month, [])
+        pricesByMonth.get(row.month)!.push(row)
+      }
+      // Both lists are in ascending month order, so advance through quantity changes with a cursor
+      const qtyMonths = [...qtyByMonth.entries()]
+      let qtyCursor = 0
 
       for (const month of allPriceMonths) {
-        // Advance running quantities up to this month
-        for (const [m, qtys] of qtyByMonth) {
-          if (m <= month) {
-            for (const [t, q] of qtys) lastQty.set(t, q)
-          }
+        while (qtyCursor < qtyMonths.length && qtyMonths[qtyCursor][0] <= month) {
+          for (const [t, q] of qtyMonths[qtyCursor][1]) lastQty.set(t, q)
+          qtyCursor++
         }
-        const pricesThisMonth = priceHistoryRows.filter((r) => r.month === month)
         let total = 0
-        for (const pr of pricesThisMonth) {
+        for (const pr of pricesByMonth.get(month) ?? []) {
           total += (lastQty.get(pr.ticker) ?? 0) * pr.price_cents
         }
         portfolioByMonth.set(month, Math.round(total))
@@ -803,14 +809,17 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       new Set(accountHistories.flatMap((a) => a.history.map((h) => h.month))),
     ).sort()
 
-    // Net worth per month: sum latest known balance for each account
+    // Net worth per month: sum latest known balance for each account. Histories are in ascending
+    // month order, so each account keeps a cursor at its latest point at or before the month.
+    const cursors = accountHistories.map(() => -1)
     const netWorth = allMonths.map((month) => {
-      const total = accountHistories.reduce((sum, account) => {
-        // Use the most recent balance at or before this month
-        const point = [...account.history].reverse().find((h) => h.month <= month)
+      let total = 0
+      accountHistories.forEach((account, i) => {
+        while (cursors[i] + 1 < account.history.length && account.history[cursors[i] + 1].month <= month) cursors[i]++
+        const point = account.history[cursors[i]]
         // If no history exists before this month, the account balance equals its starting balance
-        return sum + (point ? point.balance : account.history.length === 0 ? 0 : account.startingBalance)
-      }, 0)
+        total += point ? point.balance : account.history.length === 0 ? 0 : account.startingBalance
+      })
       return { month, balance: total }
     })
 

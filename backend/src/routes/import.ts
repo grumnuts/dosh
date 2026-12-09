@@ -4,7 +4,7 @@ import { getDb } from '../db/client'
 import { authenticate } from '../middleware/auth'
 import { logAudit } from '../utils/audit'
 import { parseCSV, mapRows, checkDuplicates } from '../services/import'
-import { applyRules } from '../services/rules'
+import { applyRules, loadEnabledRules } from '../services/rules'
 
 export async function importRoutes(app: FastifyInstance): Promise<void> {
   // POST /api/import/preview — parse and return preview with duplicate flags
@@ -80,6 +80,8 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
 
+    const rules = loadEnabledRules(db)
+
     db.exec('BEGIN TRANSACTION')
     try {
       for (const row of toImport) {
@@ -94,6 +96,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
             type: 'transaction',
           },
           db,
+          rules,
         )
         insertStmt.run(
           ruled.date,

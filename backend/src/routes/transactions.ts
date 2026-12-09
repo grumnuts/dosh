@@ -191,13 +191,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
              t.cover_week_start, t.ignore_rules, t.created_at,
              t.investment_ticker, t.investment_quantity,
              t.investment_trade_value_cents, t.investment_fee_cents,
-             (SELECT COUNT(*) FROM transaction_receipts WHERE transaction_id = t.id) as receipt_count,
-             a.starting_balance + (
-               SELECT COALESCE(SUM(t2.amount), 0)
-               FROM transactions t2
-               WHERE t2.account_id = t.account_id
-                 AND (t2.date < t.date OR (t2.date = t.date AND t2.id <= t.id))
-             ) as running_balance
+             (SELECT COUNT(*) FROM transaction_receipts WHERE transaction_id = t.id) as receipt_count
       FROM transactions t
       JOIN accounts a ON a.id = t.account_id
       LEFT JOIN budget_categories bc ON bc.id = t.category_id

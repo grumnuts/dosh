@@ -3,6 +3,8 @@ import { ZodError } from 'zod'
 import cookie from '@fastify/cookie'
 import staticFiles from '@fastify/static'
 import multipart from '@fastify/multipart'
+import compress from '@fastify/compress'
+import zlib from 'zlib'
 import path from 'path'
 import fs from 'fs'
 import { initDb } from './db/client'
@@ -84,6 +86,11 @@ async function start(): Promise<void> {
     return reply.send(error)
   })
 
+  // Compress JSON and static assets. Brotli's default quality (11) is too slow to run per request.
+  await app.register(compress, {
+    brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } },
+  })
+
   await app.register(cookie, {
     secret: SECRET_KEY,
   })
@@ -122,6 +129,14 @@ async function start(): Promise<void> {
     await app.register(staticFiles, {
       root: frontendDist,
       prefix: '/',
+      // Built assets have content hashes in their names, so they never change; index.html must
+      // always be revalidated so a new release's asset names are picked up.
+      cacheControl: false,
+      setHeaders: (res, filePath) => {
+        res.setHeader('Cache-Control', filePath.includes(`${path.sep}assets${path.sep}`)
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache')
+      },
     })
 
     // SPA fallback — all non-API routes serve index.html

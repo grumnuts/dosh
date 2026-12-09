@@ -10,6 +10,7 @@
     "reset-password": "tsx src/scripts/resetPassword.ts"
   },
   "dependencies": {
+    "@fastify/compress": "^8.3.1",
     "@fastify/cookie": "^11.0.2",
     "@fastify/multipart": "^9.4.0",
     "@fastify/static": "^11.0.0",

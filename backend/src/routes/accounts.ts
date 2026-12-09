@@ -73,16 +73,14 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
                   COALESCE((
                     SELECT -SUM(pt.amount)
                     FROM transactions pt
-                    JOIN budget_categories bc ON pt.category_id = bc.id
-                    WHERE bc.linked_account_id = a.id AND pt.account_id != a.id
+                    WHERE pt.category_id IN (SELECT id FROM budget_categories WHERE linked_account_id = a.id) AND pt.account_id != a.id
                       AND pt.type = 'transaction' AND pt.amount < 0
                   ), 0) +
                   COALESCE((
                     SELECT -SUM(ts.amount)
                     FROM transaction_splits ts
                     JOIN transactions pt ON ts.transaction_id = pt.id
-                    JOIN budget_categories bc ON ts.category_id = bc.id
-                    WHERE bc.linked_account_id = a.id AND pt.account_id != a.id
+                    WHERE ts.category_id IN (SELECT id FROM budget_categories WHERE linked_account_id = a.id) AND pt.account_id != a.id
                       AND pt.type = 'transaction' AND ts.amount < 0
                   ), 0)
                 ELSE 0 END as categorized_payment_total
@@ -406,16 +404,14 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
                   COALESCE((
                     SELECT -SUM(pt.amount)
                     FROM transactions pt
-                    JOIN budget_categories bc ON pt.category_id = bc.id
-                    WHERE bc.linked_account_id = a.id AND pt.account_id != a.id
+                    WHERE pt.category_id IN (SELECT id FROM budget_categories WHERE linked_account_id = a.id) AND pt.account_id != a.id
                       AND pt.type = 'transaction' AND pt.amount < 0
                   ), 0) +
                   COALESCE((
                     SELECT -SUM(ts.amount)
                     FROM transaction_splits ts
                     JOIN transactions pt ON ts.transaction_id = pt.id
-                    JOIN budget_categories bc ON ts.category_id = bc.id
-                    WHERE bc.linked_account_id = a.id AND pt.account_id != a.id
+                    WHERE ts.category_id IN (SELECT id FROM budget_categories WHERE linked_account_id = a.id) AND pt.account_id != a.id
                       AND pt.type = 'transaction' AND ts.amount < 0
                   ), 0)
                 ELSE 0 END as categorized_payment_total
