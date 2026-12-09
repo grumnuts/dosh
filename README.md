@@ -35,7 +35,7 @@ A self-hosted, zero-based envelope budgeting app. Set a budget per category with
 
 4. Open [http://localhost:3000](http://localhost:3000) and create your first user. Do this straight away: until a user exists, anyone who can reach the app can claim it.
 
-**Behind a reverse proxy:** Dosh trusts `X-Forwarded-For` / `X-Forwarded-Proto` only from loopback and private-network addresses, which covers a proxy on the same host or Docker network. If your proxy connects from elsewhere, set `TRUST_PROXY` to its IP or CIDR (comma-separated for several), a hop count, or `true`.
+**Behind a reverse proxy:** Dosh trusts `X-Forwarded-For` / `X-Forwarded-Proto` only from loopback and private-network addresses, which covers a proxy on the same host or Docker network. If your proxy connects from elsewhere, set `TRUST_PROXY` to its IP or CIDR (comma-separated for several), or `true`.
 
 ## Features
 
