@@ -10,6 +10,7 @@
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
+- Budget: the Emergency savings account created by the setup wizard now gets its linked Savings budget category, like savings accounts added from the Ledger. Existing installs missing it get it added automatically.
 - Security: failed logins are now throttled (10 per IP and 50 per username per 15 minutes), and logging in with an unknown username takes as long as a wrong password, so usernames can't be discovered by timing.
 - Security: first-run setup can no longer create more than one admin when several setup requests arrive together.
 - Security: forwarded client IP and protocol headers are only trusted from loopback and private-network proxies by default. Set `TRUST_PROXY` if your reverse proxy connects from elsewhere.
