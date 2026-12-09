@@ -6,9 +6,27 @@
 - Transfers: a transfer can now be categorised against an expense category. Money transferred in adds to the category's balance and money transferred out takes from it, so spending funded from a savings account (e.g. a holiday) can be balanced by categorising the transfer from savings. Only the categorised leg counts — when adding a transfer, choose whether the category applies to the from or to account. Categorised transfers appear in the category's balance breakdown and details, and don't count as spending in reports.
 
 ### Enhancements
+- Performance: new database indexes and SQLite tuning make the budget page, account ledgers and the duplicates filter much faster on large histories. On a 43,000-transaction test database, an account's ledger went from about 90 seconds to under 0.3 seconds, and the duplicates filter from over 3 minutes to 43 ms.
+- Performance: the app downloads about a third as much on first load (pages are split, responses are compressed, and built files are cached by the browser), ledger search waits for you to stop typing, reports only read the year they show, and the transaction form no longer loads data while closed.
+- Ledger: removed the running balance column. It didn't match bank balances because same-day transactions aren't in the bank's order, and it was costly to calculate.
+- Transfers: the Payee field is gone when adding or editing a transfer. Each leg's payee is now set automatically to the account on the other side (the account money went to, or came from), and is kept up to date when the transfer is edited.
+- Budget: a category's spent amount is only shown in red when the category is actually overspent. Spending covered by a categorised transfer, cover or rollover no longer shows red.
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
+- Budget: the Emergency savings account created by the setup wizard now gets its linked Savings budget category, like savings accounts added from the Ledger. Existing installs missing it get it added automatically.
+- Security: failed logins are now throttled (10 per IP and 50 per username per 15 minutes), and logging in with an unknown username takes as long as a wrong password, so usernames can't be discovered by timing.
+- Security: first-run setup can no longer create more than one admin when several setup requests arrive together.
+- Security: forwarded client IP and protocol headers are only trusted from loopback and private-network proxies by default. Set `TRUST_PROXY` if your reverse proxy connects from elsewhere.
+- Security: list endpoints no longer accept a negative `limit` to bypass the page size cap.
+- Security: sessions are now stored hashed with `SECRET_KEY`, so a copied database or backup can't be used to sign in. **Everyone will need to sign in again once after upgrading**, and changing `SECRET_KEY` now signs everyone out.
+- Security: changing your own password now requires your current password.
+- Security: added security headers (Content-Security-Policy, X-Frame-Options, nosniff), and state-changing requests from other sites (including sibling subdomains) are now rejected.
+- Security: receipt uploads are checked by their actual file contents, not the type the browser reports, and receipts are served with a restrictive Content-Security-Policy. Receipts with non-ASCII filenames can now be downloaded.
+- Security: the read-only API token must be a generated 64-character token and is compared in constant time.
+- Security: unexpected server errors no longer return internal error details, and failed logins with an unknown username no longer record what was typed.
+- Security: the password reset script now prompts for the new password instead of taking it on the command line. The Docker image keeps the app's code read-only to the app user, and startup no longer re-owns every file in the data volume.
+- Security: updated dependencies to fix known vulnerabilities, including Fastify, its static file server and upload handling, React Router, Zod and Vite. `npm audit` now reports no known vulnerabilities in the backend or frontend.
 - Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
 
 ---

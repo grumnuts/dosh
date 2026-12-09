@@ -1,10 +1,14 @@
 import Fastify from 'fastify'
+import { ZodError } from 'zod'
 import cookie from '@fastify/cookie'
 import staticFiles from '@fastify/static'
 import multipart from '@fastify/multipart'
+import compress from '@fastify/compress'
+import zlib from 'zlib'
 import path from 'path'
 import fs from 'fs'
 import { initDb } from './db/client'
+import { SECRET_KEY } from './utils/session'
 import { authRoutes } from './routes/auth'
 import { userRoutes } from './routes/users'
 import { accountRoutes } from './routes/accounts'
@@ -23,14 +27,16 @@ import { refreshAllPrices } from './services/investments'
 
 const PORT = parseInt(process.env.PORT ?? '3000', 10)
 const HOST = process.env.HOST ?? '0.0.0.0'
-const DB_PATH = process.env.DB_PATH ?? './data/dosh.db'
-const SECRET_KEY = process.env.SECRET_KEY ?? (() => {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('SECRET_KEY environment variable is required in production')
-  }
-  return 'dev-secret-change-me-in-production'
-})()
+// Which proxies may set X-Forwarded-For/-Proto. Default: loopback and private networks, so a
+// reverse proxy on the same host or Docker network works, but direct public clients can't spoof
+// their IP (audit log, login throttle). Accepts true/false or a comma-separated list of IPs/CIDRs.
+function parseTrustProxy(value: string | undefined): boolean | string {
+  if (!value) return 'loopback,linklocal,uniquelocal'
+  if (value === 'true' || value === 'false') return value === 'true'
+  return value
+}
 
+const DB_PATH = process.env.DB_PATH ?? './data/dosh.db'
 async function start(): Promise<void> {
   initDb(DB_PATH)
 
@@ -38,7 +44,49 @@ async function start(): Promise<void> {
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
     },
-    trustProxy: true,
+    trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  })
+
+  // Security headers; routes may set a stricter CSP of their own (e.g. receipts)
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('X-Frame-Options', 'DENY')
+    reply.header('Referrer-Policy', 'same-origin')
+    if (!reply.hasHeader('Content-Security-Policy')) {
+      reply.header(
+        'Content-Security-Policy',
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      )
+    }
+  })
+
+  // CSRF: SameSite=Lax still lets sibling subdomains (same-site) submit forms, so reject
+  // state-changing requests the browser marks as anything but same-origin. Non-browser clients
+  // don't send Sec-Fetch-Site and are unaffected.
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return
+    const site = request.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+      return reply.code(403).send({ error: 'Cross-site request blocked' })
+    }
+  })
+
+  // Don't leak internal error text (SQL, stack details) in 5xx responses
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ZodError) {
+      return reply.code(400).send({ error: 'Invalid input', issues: error.issues })
+    }
+    const statusCode = (error as { statusCode?: number }).statusCode ?? 500
+    if (statusCode >= 500) {
+      request.log.error(error)
+      return reply.code(500).send({ error: 'Internal server error' })
+    }
+    return reply.send(error)
+  })
+
+  // Compress JSON and static assets. Brotli's default quality (11) is too slow to run per request.
+  await app.register(compress, {
+    brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } },
   })
 
   await app.register(cookie, {
@@ -79,6 +127,14 @@ async function start(): Promise<void> {
     await app.register(staticFiles, {
       root: frontendDist,
       prefix: '/',
+      // Built assets have content hashes in their names, so they never change; index.html must
+      // always be revalidated so a new release's asset names are picked up.
+      cacheControl: false,
+      setHeaders: (reply, filePath) => {
+        reply.header('Cache-Control', filePath.includes(`${path.sep}assets${path.sep}`)
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache')
+      },
     })
 
     // SPA fallback — all non-API routes serve index.html
