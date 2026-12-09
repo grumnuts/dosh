@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { authApi } from './api/auth'
@@ -7,10 +7,12 @@ import { LoginPage } from './pages/LoginPage'
 import { SetupPage } from './pages/SetupPage'
 import { BudgetPage } from './pages/BudgetPage'
 import { AccountsPage } from './pages/AccountsPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { AuditPage } from './pages/AuditPage'
-import { RulesPage } from './pages/RulesPage'
-import { ReportsPage } from './pages/ReportsPage'
+
+// Less-used pages load on demand; Reports alone pulls in the charting library
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const AuditPage = lazy(() => import('./pages/AuditPage').then((m) => ({ default: m.AuditPage })))
+const RulesPage = lazy(() => import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })))
 
 function AppRoutes() {
   const { user, loading } = useAuth()
@@ -53,6 +55,7 @@ function AppRoutes() {
 
   return (
     <Layout>
+      <Suspense fallback={<div className="p-6 text-sm text-muted">Loading…</div>}>
       <Routes>
         <Route path="/" element={<Navigate to="/budget" replace />} />
         <Route path="/budget" element={<BudgetPage />} />
@@ -69,6 +72,7 @@ function AppRoutes() {
         )}
         <Route path="*" element={<Navigate to="/budget" replace />} />
       </Routes>
+      </Suspense>
     </Layout>
   )
 }
