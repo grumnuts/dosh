@@ -1,12 +1,9 @@
+import './zodConfig'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { z } from 'zod'
 import App from './App'
 import './index.css'
-
-// The CSP forbids eval, so skip zod's JIT (and the new Function() probe that logs a CSP error)
-z.config({ jitless: true })
 
 const queryClient = new QueryClient({
   defaultOptions: {
