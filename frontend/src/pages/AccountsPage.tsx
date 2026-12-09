@@ -121,21 +121,17 @@ function ReconcileModal({ account, onClose }: { account: Account; onClose: () =>
   )
 }
 
-const baseAccountSchema = z.object({
+const accountSchema = z.object({
   name: z.string().min(1, 'Required'),
   type: z.enum(['transactional', 'savings', 'debt']),
   notes: z.string().optional(),
   goalAmount: z.string().optional(),
   goalTargetDate: z.string().optional(),
-  startingBalanceDate: z.string().optional(),
-})
-
-const createAccountSchema = baseAccountSchema.extend({
   startingBalance: z.string(),
   startingBalanceDate: z.string(),
 })
 
-type CreateAccountFormData = z.infer<typeof createAccountSchema>
+type AccountFormData = z.infer<typeof accountSchema>
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -196,8 +192,8 @@ function AccountForm({ account, onClose }: { account?: Account | null; onClose: 
   const { data: openAccounts } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() })
   const transferTargets = openAccounts?.filter((a) => a.id !== account?.id) ?? []
 
-  const { register, watch, handleSubmit, control, formState: { errors } } = useForm<CreateAccountFormData>({
-    resolver: zodResolver(isEdit ? baseAccountSchema : createAccountSchema),
+  const { register, watch, handleSubmit, control, formState: { errors } } = useForm<AccountFormData>({
+    resolver: zodResolver(accountSchema),
     defaultValues: {
       name: account?.name ?? '',
       type: account?.type ?? 'transactional',
@@ -274,7 +270,7 @@ function AccountForm({ account, onClose }: { account?: Account | null; onClose: 
     closeMutation.mutate(parseInt(transferToId, 10))
   }
 
-  const onSubmit = (data: CreateAccountFormData) => {
+  const onSubmit = (data: AccountFormData) => {
     const goalCents = data.type === 'savings' && data.goalAmount
       ? Math.round(parseFloat(data.goalAmount) * 100) || null
       : null
@@ -364,7 +360,7 @@ function AccountForm({ account, onClose }: { account?: Account | null; onClose: 
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit as (data: CreateAccountFormData) => void)} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       <Input label="Account Name" {...register('name')} error={errors.name?.message} autoFocus disabled={isClosed} />
       <Select label="Type" {...register('type')} disabled={isClosed}>
         <option value="transactional">Transactional</option>
