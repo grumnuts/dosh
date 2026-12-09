@@ -178,8 +178,8 @@ export function loadEnabledRules(db: DatabaseSync): LoadedRule[] {
   })))
 }
 
-export function applyRules(tx: TransactionInput, db: DatabaseSync): TransactionInput {
-  const rules = loadEnabledRules(db)
+/** Pass `rules` when applying to many transactions, so they're loaded once rather than per row. */
+export function applyRules(tx: TransactionInput, db: DatabaseSync, rules = loadEnabledRules(db)): TransactionInput {
   let result = { ...tx }
   for (const rule of rules) {
     if (ruleMatches(rule, result)) {
