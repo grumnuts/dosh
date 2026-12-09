@@ -9,6 +9,10 @@
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
+- Security: failed logins are now throttled (10 per IP and 50 per username per 15 minutes), and logging in with an unknown username takes as long as a wrong password, so usernames can't be discovered by timing.
+- Security: first-run setup can no longer create more than one admin when several setup requests arrive together.
+- Security: forwarded client IP and protocol headers are only trusted from loopback and private-network proxies by default. Set `TRUST_PROXY` if your reverse proxy connects from elsewhere.
+- Security: list endpoints no longer accept a negative `limit` to bypass the page size cap.
 - Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
 
 ---

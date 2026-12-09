@@ -142,8 +142,8 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.query)
 
     const db = getDb()
-    const limit = Math.min(parseInt(query.limit ?? '500', 10), 1000)
-    const offset = parseInt(query.offset ?? '0', 10)
+    const limit = Math.min(Math.max(parseInt(query.limit ?? '500', 10) || 500, 1), 1000)
+    const offset = Math.max(parseInt(query.offset ?? '0', 10) || 0, 0)
 
     let where = `WHERE t.type NOT IN ('transfer', 'starting_balance')`
     const params: (string | number)[] = []

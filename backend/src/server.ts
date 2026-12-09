@@ -23,6 +23,17 @@ import { refreshAllPrices } from './services/investments'
 
 const PORT = parseInt(process.env.PORT ?? '3000', 10)
 const HOST = process.env.HOST ?? '0.0.0.0'
+// Which proxies may set X-Forwarded-For/-Proto. Default: loopback and private networks, so a
+// reverse proxy on the same host or Docker network works, but direct public clients can't spoof
+// their IP (audit log, login throttle). Accepts true/false, a hop count, or a comma-separated list
+// of IPs/CIDRs.
+function parseTrustProxy(value: string | undefined): boolean | number | string {
+  if (!value) return 'loopback,linklocal,uniquelocal'
+  if (value === 'true' || value === 'false') return value === 'true'
+  if (/^\d+$/.test(value)) return parseInt(value, 10)
+  return value
+}
+
 const DB_PATH = process.env.DB_PATH ?? './data/dosh.db'
 const SECRET_KEY = process.env.SECRET_KEY ?? (() => {
   if (process.env.NODE_ENV === 'production') {
@@ -38,7 +49,7 @@ async function start(): Promise<void> {
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
     },
-    trustProxy: true,
+    trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   })
 
   await app.register(cookie, {
