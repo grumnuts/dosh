@@ -197,7 +197,8 @@ export function NetWorthReport({ section }: Props = {}) {
       }
     }
 
-    rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    // Largest share first; percentages are proportional to balance
+    rows.sort((a, b) => b.balanceCents - a.balanceCents || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 
     if (rows.length === 0) {
       return <div className="py-6 text-center text-sm text-secondary">No assets to display.</div>
