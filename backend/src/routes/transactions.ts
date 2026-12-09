@@ -44,6 +44,13 @@ function isTransferCategory(categoryId: number): boolean {
   return row !== undefined
 }
 
+// A paired transfer's payee is the account on the other side of it
+function accountName(accountId: number | null | undefined): string | null {
+  if (accountId == null) return null
+  const row = getDb().prepare('SELECT name FROM accounts WHERE id = ?').get(accountId) as { name: string } | undefined
+  return row?.name ?? null
+}
+
 function upsertPayee(payeeName: string | null | undefined): void {
   if (!payeeName?.trim()) return
   const db = getDb()
@@ -265,7 +272,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         .run(
           body.data.date,
           body.data.accountId,
-          body.data.payee ?? null,
+          accountName(body.data.transferToAccountId),
           body.data.description ?? null,
           -Math.abs(body.data.amount),
           debitCategoryId,
@@ -285,7 +292,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
         .run(
           body.data.date,
           body.data.transferToAccountId,
-          body.data.payee ?? null,
+          accountName(body.data.accountId),
           body.data.description ?? null,
           Math.abs(body.data.amount),
           creditCategoryId,
@@ -535,11 +542,18 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       const absAmount = Math.abs(body.data.amount)
       const thisLegAmount = existing.amount <= 0 ? -absAmount : absAmount
       const pairLegAmount = existing.amount <= 0 ? absAmount : -absAmount
+      // Paired legs name each other's account as payee; an unpaired transfer keeps the payee given
+      const pairAccountId = existing.transfer_pair_id
+        ? body.data.transferToAccountId ??
+          (db.prepare('SELECT account_id FROM transactions WHERE id = ?').get(existing.transfer_pair_id) as { account_id: number } | undefined)?.account_id
+        : null
+      const thisLegPayee = existing.transfer_pair_id ? accountName(pairAccountId) : body.data.payee ?? null
+      const pairLegPayee = accountName(existing.account_id)
       db.prepare(
         `UPDATE transactions SET date = ?, payee = ?, description = ?, amount = ?, category_id = ?,
          investment_ticker = NULL, investment_quantity = NULL, investment_trade_value_cents = NULL,
          investment_fee_cents = 0, updated_at = ? WHERE id = ?`,
-      ).run(body.data.date, body.data.payee ?? null, body.data.description ?? null, thisLegAmount, transferCategoryId, now, id)
+      ).run(body.data.date, thisLegPayee, body.data.description ?? null, thisLegAmount, transferCategoryId, now, id)
       if (existing.transfer_pair_id) {
         const destAccountId = body.data.transferToAccountId ?? null
         if (destAccountId !== null) {
@@ -547,13 +561,13 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
             `UPDATE transactions SET date = ?, payee = ?, description = ?, amount = ?, account_id = ?,
              investment_ticker = NULL, investment_quantity = NULL, investment_trade_value_cents = NULL,
              investment_fee_cents = 0, updated_at = ? WHERE id = ?`,
-          ).run(body.data.date, body.data.payee ?? null, body.data.description ?? null, pairLegAmount, destAccountId, now, existing.transfer_pair_id)
+          ).run(body.data.date, pairLegPayee, body.data.description ?? null, pairLegAmount, destAccountId, now, existing.transfer_pair_id)
         } else {
           db.prepare(
             `UPDATE transactions SET date = ?, payee = ?, description = ?, amount = ?,
              investment_ticker = NULL, investment_quantity = NULL, investment_trade_value_cents = NULL,
              investment_fee_cents = 0, updated_at = ? WHERE id = ?`,
-          ).run(body.data.date, body.data.payee ?? null, body.data.description ?? null, pairLegAmount, now, existing.transfer_pair_id)
+          ).run(body.data.date, pairLegPayee, body.data.description ?? null, pairLegAmount, now, existing.transfer_pair_id)
         }
       }
     } else if (existing.type === 'transfer' && requestedType === 'transaction') {

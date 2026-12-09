@@ -459,13 +459,16 @@ export function TransactionForm({ open, onClose, transaction }: Props) {
           </Select>
         )}
 
-        <PayeeCombobox
-          value={watch('payee') ?? ''}
-          onChange={(v) => setValue('payee', v)}
-          payees={txType === 'transfer' ? (accounts ?? []) : (payees ?? [])}
-          optionLabel={txType === 'transfer' ? 'Accounts' : 'Payees'}
-          disabled={isCover}
-        />
+        {/* A paired transfer's payee is set from its accounts by the backend */}
+        {!(txType === 'transfer' && (!isEdit || (transaction?.type === 'transfer' && transaction.transfer_pair_id))) && (
+          <PayeeCombobox
+            value={watch('payee') ?? ''}
+            onChange={(v) => setValue('payee', v)}
+            payees={txType === 'transfer' ? (accounts ?? []) : (payees ?? [])}
+            optionLabel={txType === 'transfer' ? 'Accounts' : 'Payees'}
+            disabled={isCover}
+          />
+        )}
 
         <Input
           label="Description"
