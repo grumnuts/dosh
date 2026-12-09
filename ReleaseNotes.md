@@ -8,6 +8,9 @@
 ### Enhancements
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
+### Bug Fixes
+- Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
+
 ---
 
 ## v1.17.1 — 2026-12-05
