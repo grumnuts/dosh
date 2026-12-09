@@ -9,6 +9,7 @@
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
+- Security: updated dependencies to fix known vulnerabilities, including Fastify, its static file server and upload handling, React Router, Zod and Vite. `npm audit` now reports no known vulnerabilities in the backend or frontend.
 - Ledger: on mobile, the page can now scroll past the end of the list so the + button no longer covers the page navigation.
 
 ---
