@@ -6,6 +6,8 @@
 - Transfers: a transfer can now be categorised against an expense category. Money transferred in adds to the category's balance and money transferred out takes from it, so spending funded from a savings account (e.g. a holiday) can be balanced by categorising the transfer from savings. Only the categorised leg counts — when adding a transfer, choose whether the category applies to the from or to account. Categorised transfers appear in the category's balance breakdown and details, and don't count as spending in reports.
 
 ### Enhancements
+- Performance: the app downloads about a third as much on first load (pages are split, responses are compressed, and built files are cached by the browser), ledger search waits for you to stop typing, reports only read the year they show, and the transaction form no longer loads data while closed.
+- Ledger: removed the running balance column. It didn't match bank balances because same-day transactions aren't in the bank's order, and it was costly to calculate.
 - Reports: the Portfolio Breakdown now lists assets by their share of the portfolio, highest first, instead of alphabetically.
 
 ### Bug Fixes
