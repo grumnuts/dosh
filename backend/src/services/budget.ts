@@ -119,6 +119,7 @@ interface BudgetCategory {
   coversGiven: number
   sweeps: number
   sweepIns: number
+  transfers: number
   rolledIn: number
   rolledInFrom: Array<{ id: number; amount: number; sourceWeekStart: string }>
   rolledOut: number
@@ -135,7 +136,7 @@ interface BudgetCategory {
 }
 
 interface BalanceAdjustment {
-  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn'
+  kind: 'covered' | 'covering' | 'sweptOut' | 'sweptIn' | 'transferIn' | 'transferOut'
   amount: number
   counterpart: string | null
   undoTransactionId: number | null
@@ -516,6 +517,34 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
     }
   }
 
+  // --- Batch: categorised transfer legs (signed: money in adds to the balance, money out takes from it) ---
+  const transfersMap = new Map<number, number>()
+  for (const { start, end, ids } of spentByPeriodKey.values()) {
+    const ph = ids.map(() => '?').join(',')
+    const rows = db
+      .prepare(
+        `SELECT t.category_id, t.amount, pair_account.name AS counterpart
+         FROM transactions t
+         LEFT JOIN transactions pair ON pair.id = t.transfer_pair_id
+         LEFT JOIN accounts pair_account ON pair_account.id = pair.account_id
+         WHERE t.category_id IN (${ph}) AND t.date >= ? AND t.date <= ?
+           AND t.type = 'transfer'
+         ORDER BY t.date, t.id`,
+      )
+      .all(...ids, start, end) as Array<{ category_id: number; amount: number; counterpart: string | null }>
+    for (const r of rows) {
+      transfersMap.set(r.category_id, (transfersMap.get(r.category_id) ?? 0) + r.amount)
+      const existing = adjustmentsMap.get(r.category_id) ?? []
+      existing.push({
+        kind: r.amount >= 0 ? 'transferIn' : 'transferOut',
+        amount: Math.abs(r.amount),
+        counterpart: r.counterpart,
+        undoTransactionId: null,
+      })
+      adjustmentsMap.set(r.category_id, existing)
+    }
+  }
+
   const spentMap = new Map<number, number>()
   for (const { start, end, ids } of spentByPeriodKey.values()) {
     const ph = ids.map(() => '?').join(',')
@@ -582,10 +611,11 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
       const sourceCovers = sourceCoversMap.get(cat.id) ?? 0
       const sweeps = sweepsMap.get(cat.id) ?? 0
       const sweepIns = sweepInsMap.get(cat.id) ?? 0
+      const transfers = transfersMap.get(cat.id) ?? 0
       const rolledIn = rolledInMap.get(cat.id) ?? 0
       const rolledOut = rolledOutMap.get(cat.id) ?? 0
       const rolloverIdOut = rolloverIdOutMap.get(cat.id) ?? null
-      const balance = budgetedAmount - spent + covers - sourceCovers - sweeps + sweepIns + rolledIn - rolledOut
+      const balance = budgetedAmount - spent + covers - sourceCovers - sweeps + sweepIns + transfers + rolledIn - rolledOut
       const weekly = cat.catch_up
         ? catchUpWeeklyEquivalent(cat.id, budgetedAmount, period, weekStart)
         : weeklyEquivalent(budgetedAmount, period)
@@ -603,6 +633,7 @@ export function getBudgetWeek(weekStart: string, showHidden = false): BudgetWeek
         coversGiven: sourceCovers,
         sweeps,
         sweepIns,
+        transfers,
         rolledIn,
         rolledInFrom: rolledInFromMap.get(cat.id) ?? [],
         rolledOut,
@@ -920,6 +951,14 @@ export function getCategoryBalance(categoryId: number, weekStart: string): numbe
     )
     .get(categoryId, bounds.start, bounds.end) as { total: number }
 
+  const transfersRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount), 0) as total
+       FROM transactions
+       WHERE category_id = ? AND date >= ? AND date <= ? AND type = 'transfer'`,
+    )
+    .get(categoryId, bounds.start, bounds.end) as { total: number }
+
   const rolledInRow = db
     .prepare(
       `SELECT COALESCE(SUM(amount), 0) as total
@@ -936,7 +975,7 @@ export function getCategoryBalance(categoryId: number, weekStart: string): numbe
     )
     .get(categoryId, bounds.start, bounds.end) as { total: number }
 
-  return budgetedAmount - spentRow.spent + coversRow.total - sourceCoverRow.total - sweepsRow.total + sweepInsRow.total + rolledInRow.total - rolledOutRow.total
+  return budgetedAmount - spentRow.spent + coversRow.total - sourceCoverRow.total - sweepsRow.total + sweepInsRow.total + transfersRow.total + rolledInRow.total - rolledOutRow.total
 }
 
 /**

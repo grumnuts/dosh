@@ -69,6 +69,8 @@ const ADJUSTMENT_LABELS: Record<BalanceAdjustment['kind'], string> = {
   covering: 'Covering',
   sweptOut: 'Swept to',
   sweptIn: 'Swept from',
+  transferIn: 'Transfer from',
+  transferOut: 'Transfer to',
 }
 
 const ADJUSTMENT_SIGN: Record<BalanceAdjustment['kind'], 1 | -1> = {
@@ -76,6 +78,8 @@ const ADJUSTMENT_SIGN: Record<BalanceAdjustment['kind'], 1 | -1> = {
   covering: -1,
   sweptOut: -1,
   sweptIn: 1,
+  transferIn: 1,
+  transferOut: -1,
 }
 
 export function formatWeekOf(weekStart: string): string {
@@ -87,6 +91,8 @@ const ADJUSTMENT_FALLBACK_LABELS: Record<BalanceAdjustment['kind'], string> = {
   covering: 'Covering',
   sweptOut: 'Swept out',
   sweptIn: 'Swept in',
+  transferIn: 'Transfer in',
+  transferOut: 'Transfer out',
 }
 
 function adjustmentLabel(a: BalanceAdjustment): string {
@@ -107,6 +113,8 @@ export function AdjustmentBadges({ cat }: { cat: BreakdownCategory }) {
     { key: 'covering', items: byKind('covering'), icon: <SweepIcon size={12} />, colour: OVERSPEND },
     { key: 'sweptIn', items: byKind('sweptIn'), icon: <CoverIcon size={12} />, colour: EXCESS },
     { key: 'sweptOut', items: byKind('sweptOut'), icon: <SweepIcon size={12} />, colour: EXCESS },
+    { key: 'transferIn', items: byKind('transferIn'), icon: <CoverIcon size={12} />, colour: 'text-transfer' },
+    { key: 'transferOut', items: byKind('transferOut'), icon: <SweepIcon size={12} />, colour: 'text-transfer' },
   ]
     .filter((b) => b.items.length > 0)
     .map((b) => ({ key: b.key, icon: b.icon, colour: b.colour, title: describe(b.items) }))

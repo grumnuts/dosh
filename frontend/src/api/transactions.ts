@@ -67,6 +67,7 @@ export interface TransactionInput {
   categoryId?: number | null
   type?: 'transaction' | 'transfer' | 'starting_balance'
   transferToAccountId?: number | null
+  transferCategoryLeg?: 'from' | 'to'
   splits?: TransactionSplitInput[]
   ignoreRules?: boolean
   investmentTicker?: string | null

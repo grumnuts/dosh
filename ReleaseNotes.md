@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### New Features
+- Transfers: a transfer can now be categorised against an expense category. Money transferred in adds to the category's balance and money transferred out takes from it, so spending funded from a savings account (e.g. a holiday) can be balanced by categorising the transfer from savings. Only the categorised leg counts — when adding a transfer, choose whether the category applies to the from or to account. Categorised transfers appear in the category's balance breakdown and details, and don't count as spending in reports.
+
 ---
 
 ## v1.17.1 — 2026-12-05
