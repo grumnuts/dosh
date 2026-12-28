@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+---
+
+## v1.19.0 — 2026-12-28
+
 ### New Features
 - Two-factor authentication: turn it on in Settings to be asked for a code from an authenticator app when signing in. You also get 10 recovery codes, each of which works once.
 - Users: admins can require two-factor authentication for a user. They are signed out, and must set it up at their next sign-in before they can use Dosh. Admins can also reset it for someone who has lost their authenticator.

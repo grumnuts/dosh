@@ -1,6 +1,6 @@
 {
   "name": "dosh-backend",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "type": "commonjs",
   "scripts": {
     "dev": "tsx src/server.ts",
