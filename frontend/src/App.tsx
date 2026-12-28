@@ -5,6 +5,7 @@ import { authApi } from './api/auth'
 import { Layout } from './components/layout/Layout'
 import { LoginPage } from './pages/LoginPage'
 import { SetupPage } from './pages/SetupPage'
+import { MfaSetupPage } from './pages/MfaSetupPage'
 import { BudgetPage } from './pages/BudgetPage'
 import { AccountsPage } from './pages/AccountsPage'
 
@@ -49,6 +50,10 @@ function AppRoutes() {
 
   if (!user) {
     return <LoginPage />
+  }
+
+  if (user.mfaSetupRequired) {
+    return <MfaSetupPage />
   }
 
   const isReadonly = user.role === 'readonly'

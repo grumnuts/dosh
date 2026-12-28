@@ -1,11 +1,12 @@
-import { FastifyInstance } from 'fastify'
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import argon2 from 'argon2'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { getDb, hasUsers } from '../db/client'
-import { logAudit } from '../utils/audit'
-import { authenticate } from '../middleware/auth'
-import { loginRetryAfter, recordLoginFailure } from '../utils/loginThrottle'
+import { AuditDetails, logAudit } from '../utils/audit'
+import { authenticate, AuthUser, UserRole } from '../middleware/auth'
+import { consumeMfaCode, createChallenge, deleteChallenge, getChallenge } from '../services/mfa'
+import { loginRetryAfter, mfaRetryAfter, recordLoginFailure, recordMfaFailure } from '../utils/loginThrottle'
 import { hashSessionId } from '../utils/session'
 import { recordBudgetChange } from '../services/budget'
 
@@ -19,6 +20,56 @@ const loginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),
 })
+
+const LOGIN_COLUMNS = 'id, username, password_hash, role, mfa_secret, mfa_required'
+
+interface LoginUser {
+  id: number
+  username: string
+  password_hash: string
+  role: UserRole
+  mfa_secret: string | null
+  mfa_required: number
+}
+
+function startSession(request: FastifyRequest, reply: FastifyReply, user: LoginUser, details?: AuditDetails): FastifyReply {
+  const db = getDb()
+  const sessionId = nanoid(48)
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString()
+  const now = new Date().toISOString()
+
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now)
+
+  db.prepare(
+    'INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+  ).run(hashSessionId(sessionId), user.id, expiresAt, now)
+
+  logAudit({
+    userId: user.id,
+    username: user.username,
+    eventType: 'user.login',
+    entityType: 'user',
+    entityId: user.id,
+    details,
+    ipAddress: request.ip,
+  })
+
+  const authUser: AuthUser = {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    mfaSetupRequired: user.mfa_required === 1 && !user.mfa_secret,
+  }
+  return reply
+    .setCookie('session', sessionId, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: request.protocol === 'https',
+      path: '/',
+      expires: new Date(expiresAt),
+    })
+    .send({ ok: true, user: authUser })
+}
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   // Check if initial setup is needed
@@ -112,10 +163,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const db = getDb()
     const user = db
-      .prepare('SELECT id, username, password_hash FROM users WHERE username = ?')
-      .get(body.data.username) as
-      | { id: number; username: string; password_hash: string }
-      | undefined
+      .prepare(`SELECT ${LOGIN_COLUMNS} FROM users WHERE username = ?`)
+      .get(body.data.username) as LoginUser | undefined
 
     if (!user) {
       await argon2.verify(await getDummyHash(), body.data.password)
@@ -146,34 +195,50 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(401).send({ error: 'Invalid credentials' })
     }
 
-    const sessionId = nanoid(48)
-    const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString()
-    const now = new Date().toISOString()
+    if (user.mfa_secret) {
+      return reply.send({ mfaRequired: true, challenge: createChallenge(user.id, user.password_hash) })
+    }
+    return startSession(request, reply, user)
+  })
 
-    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now)
+  // Second sign-in step: an authenticator or recovery code, with the challenge from the first step
+  app.post('/api/auth/mfa/verify', async (request, reply) => {
+    const body = z.object({ challenge: z.string().max(100), code: z.string().max(64) }).safeParse(request.body)
+    if (!body.success) return reply.code(400).send({ error: 'Invalid input' })
 
-    db.prepare(
-      'INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
-    ).run(hashSessionId(sessionId), user.id, expiresAt, now)
+    const challenge = getChallenge(body.data.challenge)
+    const user = challenge && (getDb().prepare(`SELECT ${LOGIN_COLUMNS} FROM users WHERE id = ?`).get(challenge.userId) as LoginUser | undefined)
+    // The password or MFA may have changed since the first step
+    if (!user || user.password_hash !== challenge.passwordHash || !user.mfa_secret) {
+      return reply.code(401).send({ error: 'Sign-in expired. Enter your password again.', expired: true })
+    }
 
-    logAudit({
-      userId: user.id,
-      username: user.username,
-      eventType: 'user.login',
-      entityType: 'user',
-      entityId: user.id,
-      ipAddress: request.ip,
-    })
+    const retryAfter = Math.max(mfaRetryAfter(user.id), loginRetryAfter(request.ip, user.username))
+    if (retryAfter > 0) {
+      return reply
+        .code(429)
+        .header('Retry-After', String(retryAfter))
+        .send({ error: 'Too many failed login attempts. Try again later.' })
+    }
 
-    reply
-      .setCookie('session', sessionId, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: request.protocol === 'https',
-        path: '/',
-        expires: new Date(expiresAt),
+    const method = consumeMfaCode(user.id, body.data.code)
+    if (!method) {
+      recordMfaFailure(user.id)
+      recordLoginFailure(request.ip, user.username)
+      logAudit({
+        userId: user.id,
+        username: user.username,
+        eventType: 'user.login_failed',
+        entityType: 'user',
+        entityId: user.id,
+        details: { reason: 'wrong_mfa_code' },
+        ipAddress: request.ip,
       })
-      .send({ ok: true, user: { id: user.id, username: user.username } })
+      return reply.code(401).send({ error: 'Invalid code' })
+    }
+
+    deleteChallenge(body.data.challenge)
+    return startSession(request, reply, user, { mfa: method })
   })
 
   app.post('/api/auth/logout', { preHandler: authenticate }, async (request, reply) => {

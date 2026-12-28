@@ -57,6 +57,7 @@ A self-hosted, zero-based envelope budgeting app. Set a budget per category with
 - **Custom date formats** — choose how dates are displayed across Ledger, Budget, Reports, Audit, and Settings
 - **Read-only users** — create accounts with read-only access to the Budget, Ledger and Reports views; useful for sharing your finances with an accountant, partner, or AI assistant without granting edit access
 - **AI API** — read-only REST endpoints (`/api/ai/snapshot` and `/api/ai/transactions`) authenticated via a static Bearer token; returns accounts, budget allocations, and transaction history in a single call for use with AI tools, financial analysis scripts, or automation
+- **Two-factor authentication** — authenticator app codes with one-time recovery codes; admins can require it for any user, who must then set it up before using the app, and can reset it for someone who has lost access
 - **Security** — login throttling, hashed sessions, security headers and cross-site request protection, with uploads checked by file content
 - **Mobile-optimised** — bottom tab bar navigation, floating action button with speed dial, and long-press interactions for quick access on mobile
 

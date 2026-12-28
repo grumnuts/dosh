@@ -6,6 +6,8 @@ export interface User {
   username: string
   role: UserRole
   created_at: string
+  mfa_enabled: boolean
+  mfa_required: boolean
 }
 
 export const usersApi = {
@@ -16,5 +18,8 @@ export const usersApi = {
     api.put<{ ok: boolean }>(`/api/users/${id}/password`, { password, currentPassword }),
   changeRole: (id: number, role: UserRole) =>
     api.put<{ ok: boolean }>(`/api/users/${id}/role`, { role }),
+  setMfaRequired: (id: number, required: boolean) =>
+    api.put<{ ok: boolean }>(`/api/users/${id}/mfa-required`, { required }),
+  resetMfa: (id: number) => api.delete<{ ok: boolean }>(`/api/users/${id}/mfa`),
   delete: (id: number) => api.delete<{ ok: boolean }>(`/api/users/${id}`),
 }

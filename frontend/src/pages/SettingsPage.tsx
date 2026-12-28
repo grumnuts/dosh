@@ -6,6 +6,7 @@ import { UserRole } from '../api/auth'
 import { settingsApi } from '../api/settings'
 import { DATE_FORMAT_OPTIONS, formatAppDate, normalizeDateFormat } from '../utils/dateFormat'
 import { useAuth } from '../hooks/useAuth'
+import { MfaSettings } from '../components/auth/MfaSettings'
 import { Modal } from '../components/ui/Modal'
 import { ConfirmModal } from '../components/ui/ConfirmModal'
 import { Button } from '../components/ui/Button'
@@ -130,7 +131,7 @@ function ChangePasswordModal({ user, isSelf, onClose }: { user: User; isSelf: bo
 }
 
 export function SettingsPage() {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, refresh } = useAuth()
   const qc = useQueryClient()
   const navigate = useNavigate()
 
@@ -145,6 +146,7 @@ export function SettingsPage() {
   const [changePwUser, setChangePwUser] = useState<User | null>(null)
   const [deleteUser, setDeleteUser] = useState<User | null>(null)
   const [roleChange, setRoleChange] = useState<{ user: User; next: UserRole } | null>(null)
+  const [mfaChange, setMfaChange] = useState<{ user: User; action: 'require' | 'unrequire' | 'reset' } | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [tokenRevealed, setTokenRevealed] = useState(false)
   const [tokenCopied, setTokenCopied] = useState(false)
@@ -172,6 +174,21 @@ export function SettingsPage() {
     },
     onError: (err: Error) => {
       setRoleChange(null)
+      alert(err.message)
+    },
+  })
+
+  const mfaMutation = useMutation({
+    mutationFn: ({ user, action }: { user: User; action: 'require' | 'unrequire' | 'reset' }) =>
+      action === 'reset' ? usersApi.resetMfa(user.id) : usersApi.setMfaRequired(user.id, action === 'require'),
+    onSuccess: async (_res, { user }) => {
+      setMfaChange(null)
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['mfa'] })
+      if (user.id === currentUser?.id) await refresh()
+    },
+    onError: (err: Error) => {
+      setMfaChange(null)
       alert(err.message)
     },
   })
@@ -204,6 +221,8 @@ export function SettingsPage() {
         </div>
       </section>
 
+      <MfaSettings />
+
       {/* Users */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -216,7 +235,7 @@ export function SettingsPage() {
             <div className="px-5 py-8 text-center text-secondary">Loading...</div>
           ) : (
             users?.map((user) => (
-              <div key={user.id} className="flex items-center justify-between px-5 py-4">
+              <div key={user.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
                 <div>
                   <div className="font-medium text-primary flex items-center gap-2">
                     {user.username}
@@ -232,12 +251,33 @@ export function SettingsPage() {
                     >
                       {user.role === 'readonly' ? 'Read-only' : 'Admin'}
                     </span>
+                    {(user.mfa_enabled || user.mfa_required) && (
+                      <span
+                        className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded border ${
+                          user.mfa_enabled
+                            ? 'bg-accent-muted text-accent border-accent/30'
+                            : 'bg-surface-2 text-muted border-border'
+                        }`}
+                      >
+                        {user.mfa_enabled ? '2FA' : '2FA pending'}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-muted mt-0.5">
                     Created {formatAppDate(user.created_at, dateFormat)}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setMfaChange({ user, action: user.mfa_required ? 'unrequire' : 'require' })}
+                  >
+                    {user.mfa_required ? "Don't Require 2FA" : 'Require 2FA'}
+                  </Button>
+                  {user.mfa_enabled && user.id !== currentUser?.id && (
+                    <Button variant="ghost" size="sm" onClick={() => setMfaChange({ user, action: 'reset' })}>Reset 2FA</Button>
+                  )}
                   {user.id !== currentUser?.id && (
                     <Button
                       variant="ghost"
@@ -395,6 +435,29 @@ export function SettingsPage() {
         confirmLabel={roleChange?.next === 'readonly' ? 'Demote' : 'Promote'}
         cancelLabel="Cancel"
         loading={roleMutation.isPending}
+      />
+
+      <ConfirmModal
+        open={!!mfaChange}
+        onClose={() => setMfaChange(null)}
+        onConfirm={() => mfaChange && mfaMutation.mutate(mfaChange)}
+        title={mfaChange?.action === 'reset' ? 'Reset 2FA' : mfaChange?.action === 'require' ? 'Require 2FA' : "Don't require 2FA"}
+        message={
+          !mfaChange
+            ? ''
+            : mfaChange.action === 'reset'
+              ? `Remove two-factor authentication from "${mfaChange.user.username}"? They will be signed out and can sign in with just their password${mfaChange.user.mfa_required ? ', then must set it up again' : ''}.`
+              : mfaChange.action === 'unrequire'
+                ? `Let "${mfaChange.user.username}" choose whether to use two-factor authentication? If it's on, it stays on until they turn it off.`
+                : mfaChange.user.mfa_enabled
+                  ? `Require two-factor authentication for "${mfaChange.user.username}"? They already use it and won't be able to turn it off.`
+                  : mfaChange.user.id === currentUser?.id
+                    ? "Require two-factor authentication for your own account? You'll set it up now, before you can keep using Dosh."
+                    : `Require two-factor authentication for "${mfaChange.user.username}"? They will be signed out and must set it up when they next sign in.`
+        }
+        confirmLabel={mfaChange?.action === 'reset' ? 'Reset' : 'Confirm'}
+        cancelLabel="Cancel"
+        loading={mfaMutation.isPending}
       />
     </div>
   )
