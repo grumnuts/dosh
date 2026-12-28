@@ -5,6 +5,9 @@
 ### Enhancements
 - Ledger: the account, category and ignore rules menus in the bulk editor are now searchable and match the rest of the app.
 
+### Bug Fixes
+- Security: updated `papaparse`, `semver` and `es-toolkit` to versions without known vulnerabilities.
+
 ---
 
 ## v1.18.0 — 2026-12-09
