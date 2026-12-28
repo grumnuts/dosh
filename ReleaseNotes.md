@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Bug Fixes
+- Security: updated `papaparse`, `semver` and `es-toolkit` to versions without known vulnerabilities.
+
 ---
 
 ## v1.18.0 — 2026-12-09
