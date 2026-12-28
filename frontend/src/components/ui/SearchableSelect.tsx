@@ -14,9 +14,10 @@ interface Props {
   hideLabel?: boolean
   allLabel?: string
   className?: string
+  disabled?: boolean
 }
 
-export function SearchableSelect({ items, value, onChange, label, hideLabel, allLabel = 'All', className = '' }: Props) {
+export function SearchableSelect({ items, value, onChange, label, hideLabel, allLabel = 'All', className = '', disabled }: Props) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [dropdownStyle, setDropdownStyle] = useState<CSSProperties>({})
@@ -119,10 +120,10 @@ export function SearchableSelect({ items, value, onChange, label, hideLabel, all
     <div ref={containerRef} className={`flex flex-col gap-1 ${className}`}>
       {label && <span className={`text-xs text-muted uppercase tracking-wide ${hideLabel ? 'hidden md:block' : ''}`}>{label}</span>}
       <div className="relative">
-        <button ref={triggerRef} type="button" className={`${triggerClass} ${value ? 'pr-7' : ''}`} onClick={() => setOpen((o) => !o)}>
+        <button ref={triggerRef} type="button" disabled={disabled} className={`${triggerClass} ${value ? 'pr-7' : ''} disabled:text-muted disabled:cursor-not-allowed`} onClick={() => setOpen((o) => !o)}>
           {selected?.label ?? allLabel}
         </button>
-        {value && (
+        {value && !disabled && (
           <button
             type="button"
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-primary leading-none"

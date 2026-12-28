@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
-import { Input, Select } from '../ui/Input'
+import { Input } from '../ui/Input'
+import { CategoryCombobox } from '../ui/CategoryCombobox'
+import { SearchableSelect } from '../ui/SearchableSelect'
 import { transactionsApi, Transaction } from '../../api/transactions'
 import { Account } from '../../api/accounts'
 
@@ -29,7 +31,8 @@ export function BulkEditModal({ open, onClose, selectedIds, transactions, accoun
   const [payee, setPayee] = useState<FieldState<string>>({ enabled: false, value: '' })
   const [description, setDescription] = useState<FieldState<string>>({ enabled: false, value: '' })
   const [amount, setAmount] = useState<FieldState<string>>({ enabled: false, value: '' })
-  const [categoryId, setCategoryId] = useState<FieldState<string>>({ enabled: false, value: '' })
+  // null = nothing chosen yet (leave as-is); '' = Uncategorised, as CategoryCombobox reports it
+  const [categoryId, setCategoryId] = useState<FieldState<string | null>>({ enabled: false, value: null })
   const [ignoreRules, setIgnoreRules] = useState<FieldState<string>>({ enabled: false, value: '0' })
 
   const selectedTxs = transactions.filter((t) => selectedIds.has(t.id) && t.type === 'transaction')
@@ -49,8 +52,8 @@ export function BulkEditModal({ open, onClose, selectedIds, transactions, accoun
             payee: payee.enabled ? (payee.value || null) : tx.payee,
             description: description.enabled ? (description.value || null) : tx.description,
             amount: amountCents !== null ? amountCents : tx.amount,
-            categoryId: categoryId.enabled
-              ? (categoryId.value === 'none' ? null : categoryId.value ? parseInt(categoryId.value, 10) : tx.category_id)
+            categoryId: categoryId.enabled && categoryId.value !== null
+              ? (categoryId.value ? parseInt(categoryId.value, 10) : null)
               : tx.category_id,
             ignoreRules: ignoreRules.enabled ? ignoreRules.value === '1' : tx.ignore_rules === 1,
           }),
@@ -72,7 +75,7 @@ export function BulkEditModal({ open, onClose, selectedIds, transactions, accoun
     setPayee({ enabled: false, value: '' })
     setDescription({ enabled: false, value: '' })
     setAmount({ enabled: false, value: '' })
-    setCategoryId({ enabled: false, value: '' })
+    setCategoryId({ enabled: false, value: null })
     setIgnoreRules({ enabled: false, value: '0' })
     onClose()
   }
@@ -104,15 +107,15 @@ export function BulkEditModal({ open, onClose, selectedIds, transactions, accoun
         <div className="flex items-center gap-3">
           <input type="checkbox" checked={accountId.enabled} onChange={(e) => setAccountId((s) => ({ ...s, enabled: e.target.checked }))} className="w-4 h-4 accent-accent shrink-0" />
           <div className="flex-1">
-            <Select
-              label="Account"
+            <span className="text-xs font-medium text-secondary uppercase tracking-wide">Account</span>
+            <SearchableSelect
+              className="mt-1"
+              items={accounts.map((a) => ({ id: String(a.id), label: a.name }))}
               value={accountId.value}
-              onChange={(e) => setAccountId({ enabled: true, value: e.target.value })}
+              onChange={(v) => setAccountId({ enabled: true, value: v })}
+              allLabel="Select account…"
               disabled={!accountId.enabled}
-            >
-              <option value="">Select account…</option>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </Select>
+            />
           </div>
         </div>
 
@@ -164,39 +167,31 @@ export function BulkEditModal({ open, onClose, selectedIds, transactions, accoun
         <div className="flex items-center gap-3">
           <input type="checkbox" checked={categoryId.enabled} onChange={(e) => setCategoryId((s) => ({ ...s, enabled: e.target.checked }))} className="w-4 h-4 accent-accent shrink-0" />
           <div className="flex-1">
-            <Select
-              label="Category"
-              value={categoryId.value}
-              onChange={(e) => setCategoryId({ enabled: true, value: e.target.value })}
+            <span className="text-xs font-medium text-secondary uppercase tracking-wide">Category</span>
+            <CategoryCombobox
+              className="mt-1"
+              value={categoryId.value ?? 'unset'}
+              onChange={(v) => setCategoryId({ enabled: true, value: v })}
+              categories={categories}
+              groups={groups}
+              placeholder={categoryId.value === null ? 'Select category…' : 'Uncategorised'}
               disabled={!categoryId.enabled}
-            >
-              <option value="">Select category…</option>
-              <option value="none">— Uncategorised</option>
-              {groups.map((group) => {
-                const groupCats = categories.filter((c) => c.group_id === group.id)
-                if (groupCats.length === 0) return null
-                return (
-                  <optgroup key={group.id} label={group.name}>
-                    {groupCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </optgroup>
-                )
-              })}
-            </Select>
+            />
           </div>
         </div>
         {/* Ignore rules */}
         <div className="flex items-center gap-3">
           <input type="checkbox" checked={ignoreRules.enabled} onChange={(e) => setIgnoreRules((s) => ({ ...s, enabled: e.target.checked }))} className="w-4 h-4 accent-accent shrink-0" />
           <div className="flex-1">
-            <Select
-              label="Ignore Rules"
-              value={ignoreRules.value}
-              onChange={(e) => setIgnoreRules({ enabled: true, value: e.target.value })}
+            <span className="text-xs font-medium text-secondary uppercase tracking-wide">Ignore Rules</span>
+            <SearchableSelect
+              className="mt-1"
+              items={[{ id: '1', label: 'On — skip rules' }]}
+              value={ignoreRules.value === '1' ? '1' : ''}
+              onChange={(v) => setIgnoreRules({ enabled: true, value: v || '0' })}
+              allLabel="Off — rules apply"
               disabled={!ignoreRules.enabled}
-            >
-              <option value="0">Off — rules apply</option>
-              <option value="1">On — skip rules</option>
-            </Select>
+            />
           </div>
         </div>
       </div>

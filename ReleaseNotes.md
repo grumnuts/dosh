@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Enhancements
+- Ledger: the account, category and ignore rules menus in the bulk editor are now searchable and match the rest of the app.
+
 ---
 
 ## v1.18.0 — 2026-12-09
