@@ -3,6 +3,8 @@
 const WINDOW_MS = 15 * 60 * 1000
 const MAX_PER_IP = 10
 const MAX_PER_USERNAME = 50
+// Second-step attempts need the right password first, so a strict limit can't be used to lock people out
+const MAX_MFA_PER_USER = 10
 
 const failures = new Map<string, { count: number; resetAt: number }>()
 
@@ -38,4 +40,15 @@ export function recordLoginFailure(ip: string, username: string): void {
   }
   bump(`ip:${ip}`, now)
   bump(`user:${username.toLowerCase()}`, now)
+}
+
+/** Seconds until the user may try another MFA code or password confirmation, or 0. */
+export function mfaRetryAfter(userId: number): number {
+  const now = Date.now()
+  const key = `mfa:${userId}`
+  return countFor(key, now) >= MAX_MFA_PER_USER ? Math.ceil((failures.get(key)!.resetAt - now) / 1000) : 0
+}
+
+export function recordMfaFailure(userId: number): void {
+  bump(`mfa:${userId}`, Date.now())
 }

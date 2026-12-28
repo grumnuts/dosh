@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { ApiError } from '../api/client'
+import { Input } from '../components/ui/Input'
 
 export function LoginPage() {
-  const { login } = useAuth()
+  const { login, verifyMfa } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [challenge, setChallenge] = useState<string | null>(null)
+  const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -14,8 +17,11 @@ export function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      await login(username, password)
+      if (challenge) await verifyMfa(challenge, code)
+      else setChallenge(await login(username, password))
     } catch (err) {
+      setCode('')
+      if (err instanceof ApiError && (err.body as { expired?: boolean } | undefined)?.expired) setChallenge(null)
       setError(err instanceof ApiError ? err.message : 'Login failed')
     } finally {
       setLoading(false)
@@ -31,6 +37,18 @@ export function LoginPage() {
 
         <div className="card p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
+            {challenge ? (
+            <Input
+              key="code"
+              label="Authentication Code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+              hint="From your authenticator app, or a recovery code"
+              autoFocus
+              required
+            />
+            ) : (<>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-secondary uppercase tracking-wide">
                 Username
@@ -59,6 +77,7 @@ export function LoginPage() {
                 required
               />
             </div>
+            </>)}
 
             {error && (
               <p className="text-sm text-danger text-center">{error}</p>
@@ -71,6 +90,15 @@ export function LoginPage() {
             >
               {loading ? 'Signing in...' : 'Sign in'}
             </button>
+            {challenge && (
+              <button
+                type="button"
+                className="w-full text-xs text-muted hover:text-primary"
+                onClick={() => { setChallenge(null); setCode(''); setPassword(''); setError('') }}
+              >
+                Back
+              </button>
+            )}
           </form>
         </div>
       </div>

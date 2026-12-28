@@ -10,6 +10,7 @@ import fs from 'fs'
 import { initDb } from './db/client'
 import { SECRET_KEY } from './utils/session'
 import { authRoutes } from './routes/auth'
+import { mfaRoutes } from './routes/mfa'
 import { userRoutes } from './routes/users'
 import { accountRoutes } from './routes/accounts'
 import { budgetRoutes } from './routes/budget'
@@ -101,6 +102,7 @@ async function start(): Promise<void> {
 
   // Register API routes
   await app.register(authRoutes)
+  await app.register(mfaRoutes)
   await app.register(userRoutes)
   await app.register(accountRoutes)
   await app.register(budgetRoutes)

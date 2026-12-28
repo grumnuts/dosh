@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+### New Features
+- Two-factor authentication: turn it on in Settings to be asked for a code from an authenticator app when signing in. You also get 10 recovery codes, each of which works once.
+- Users: admins can require two-factor authentication for a user. They are signed out, and must set it up at their next sign-in before they can use Dosh. Admins can also reset it for someone who has lost their authenticator.
+- If the only admin is locked out, run `docker exec <container> node dist/scripts/resetMfa.js <username>`. Changing `SECRET_KEY` makes saved authenticators stop working; recovery codes and this command still do.
+
 ### Enhancements
 - Ledger: the account, category and ignore rules menus in the bulk editor are now searchable and match the rest of the app.
 
 ### Bug Fixes
+- Read-only users no longer see edit controls between signing in and the next page refresh.
 - Security: updated `papaparse`, `semver` and `es-toolkit` to versions without known vulnerabilities.
 
 ---

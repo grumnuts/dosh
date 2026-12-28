@@ -3,7 +3,9 @@ import argon2 from 'argon2'
 import { z } from 'zod'
 import { getDb } from '../db/client'
 import { authenticate, UserRole } from '../middleware/auth'
+import { clearMfa } from '../services/mfa'
 import { logAudit } from '../utils/audit'
+import { hashSessionId } from '../utils/session'
 
 function countAdmins(): number {
   const row = getDb()
@@ -16,9 +18,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/users', { preHandler: authenticate }, async (_req, reply) => {
     const db = getDb()
     const users = db
-      .prepare('SELECT id, username, role, created_at FROM users ORDER BY username')
-      .all()
-    return reply.send(users)
+      .prepare(
+        `SELECT id, username, role, created_at, mfa_secret IS NOT NULL AS mfa_enabled, mfa_required
+         FROM users ORDER BY username`,
+      )
+      .all() as Array<{ mfa_enabled: number; mfa_required: number }>
+    return reply.send(users.map((u) => ({ ...u, mfa_enabled: u.mfa_enabled === 1, mfa_required: u.mfa_required === 1 })))
   })
 
   app.post('/api/users', { preHandler: authenticate }, async (request, reply) => {
@@ -139,6 +144,65 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       entityType: 'user',
       entityId: target.id,
       details: { targetUsername: target.username, from: target.role, to: body.data.role },
+      ipAddress: request.ip,
+    })
+
+    return reply.send({ ok: true })
+  })
+
+  app.put('/api/users/:id/mfa-required', { preHandler: authenticate }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = z.object({ required: z.boolean() }).safeParse(request.body)
+    if (!body.success) return reply.code(400).send({ error: 'Invalid input' })
+
+    const db = getDb()
+    const target = db.prepare('SELECT id, username, mfa_secret FROM users WHERE id = ?').get(id) as
+      | { id: number; username: string; mfa_secret: string | null }
+      | undefined
+    if (!target) return reply.code(404).send({ error: 'User not found' })
+
+    db.prepare('UPDATE users SET mfa_required = ? WHERE id = ?').run(body.data.required ? 1 : 0, target.id)
+
+    // Sign them out so setup is prompted now, not when a 90-day session ends. The admin making
+    // the change stays signed in and goes straight to setup if it's their own account.
+    if (body.data.required && !target.mfa_secret) {
+      db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(target.id, hashSessionId(request.cookies['session']!))
+    }
+
+    logAudit({
+      userId: request.user!.id,
+      username: request.user!.username,
+      eventType: 'user.mfa_requirement_changed',
+      entityType: 'user',
+      entityId: target.id,
+      details: { targetUsername: target.username, required: body.data.required },
+      ipAddress: request.ip,
+    })
+
+    return reply.send({ ok: true })
+  })
+
+  // For someone who has lost their authenticator and recovery codes
+  app.delete('/api/users/:id/mfa', { preHandler: authenticate }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const db = getDb()
+    const target = db.prepare('SELECT id, username FROM users WHERE id = ?').get(id) as { id: number; username: string } | undefined
+    if (!target) return reply.code(404).send({ error: 'User not found' })
+    // Your own needs your password and a code, so a stolen session can't remove it
+    if (target.id === request.user!.id) {
+      return reply.code(400).send({ error: 'Turn off your own two-factor authentication from the Two-Factor Authentication section' })
+    }
+
+    clearMfa(target.id)
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id)
+
+    logAudit({
+      userId: request.user!.id,
+      username: request.user!.username,
+      eventType: 'user.mfa_reset',
+      entityType: 'user',
+      entityId: target.id,
+      details: { targetUsername: target.username },
       ipAddress: request.ip,
     })
 

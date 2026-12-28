@@ -210,7 +210,10 @@ First visit triggers the setup wizard if no users exist.
 
 ## Running Tests
 
-*(No test suite yet — add one before the first release)*
+```bash
+# Sign-in and two-factor authentication, against a temporary server and database
+cd backend && npm test
+```
 
 ---
 
